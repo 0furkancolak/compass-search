@@ -1,12 +1,13 @@
 //! Decides which files are searched.
 
+use std::error::Error;
 use std::path::{Path, PathBuf};
 
 use ignore::overrides::{Override, OverrideBuilder};
-use ignore::types::{Types, TypesBuilder};
 use ignore::{DirEntry, WalkBuilder, WalkParallel};
 
 use crate::cli::Args;
+use crate::types;
 
 #[cfg(test)]
 mod tests;
@@ -17,7 +18,7 @@ const CURRENT_DIRECTORY: &str = ".";
 ///
 /// Whether rules from above a repository apply is a setting of the whole walker, so paths inside
 /// and outside of repositories need separate ones.
-pub fn walkers(args: &Args) -> Result<Vec<WalkParallel>, ignore::Error> {
+pub fn walkers(args: &Args) -> Result<Vec<WalkParallel>, Box<dyn Error>> {
     let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
     let roots = if args.paths.is_empty() { &default_root[..] } else { &args.paths };
     let (inside, outside): (Vec<&Path>, Vec<&Path>) =
@@ -39,7 +40,7 @@ enum GitRules {
 }
 
 /// Returns `None` when there is nothing to walk.
-fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, ignore::Error> {
+fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, Box<dyn Error>> {
     let Some((first, others)) = roots.split_first() else {
         return Ok(None);
     };
@@ -52,7 +53,7 @@ fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkPa
         .hidden(!args.hidden)
         .require_git(rules == GitRules::WithinRepository)
         .overrides(glob_filter(&args.globs)?)
-        .types(type_filter(&args.types)?)
+        .types(types::filter(&args.types)?)
         // Zero lets the library choose.
         .threads(args.threads.map_or(0, usize::from));
     Ok(Some(builder.build_parallel()))
@@ -66,15 +67,6 @@ fn glob_filter(globs: &[String]) -> Result<Override, ignore::Error> {
     let mut builder = OverrideBuilder::new(CURRENT_DIRECTORY);
     for glob in globs {
         builder.add(glob)?;
-    }
-    builder.build()
-}
-
-fn type_filter(types: &[String]) -> Result<Types, ignore::Error> {
-    let mut builder = TypesBuilder::new();
-    builder.add_defaults();
-    for name in types {
-        builder.select(name);
     }
     builder.build()
 }

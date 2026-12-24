@@ -85,6 +85,13 @@ fn type_and_glob_filters_select_files() {
 }
 
 #[test]
+fn type_list_needs_no_pattern() {
+    let result = Workspace::new(&[]).search(&["--type-list"]);
+    assert_eq!((result.code, result.stderr.as_str()), (Some(0), ""));
+    assert!(result.text().lines().any(|line| line == "rust: *.rs"));
+}
+
+#[test]
 fn count_and_file_names() {
     let workspace = Workspace::new(&[("a", "x x\ny\nx\n"), ("b", "x"), ("c", "y")]);
     assert_eq!(workspace.search(&["-c", "x"]).sorted_lines(), ["a:2", "b:1"]);

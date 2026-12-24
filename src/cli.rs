@@ -20,7 +20,10 @@ const MAX_THREADS: i64 = 256;
 #[command(version)]
 pub struct Args {
     /// Regular expression to look for (use `--` before a pattern that starts with a dash)
-    pub pattern: String,
+    ///
+    /// Absent only with `--type-list`.
+    #[arg(required_unless_present = "type_list")]
+    pub pattern: Option<String>,
 
     /// Files or directories to search [default: current directory]
     pub paths: Vec<PathBuf>,
@@ -48,6 +51,10 @@ pub struct Args {
     /// Search only files of this type, e.g. rust, py, js (repeatable)
     #[arg(short = 't', long = "type", value_name = "TYPE")]
     pub types: Vec<String>,
+
+    /// List the types known to --type and exit
+    #[arg(long, exclusive = true)]
+    pub type_list: bool,
 
     /// Search only files matching this glob, or skip them with a leading `!` (repeatable)
     #[arg(short, long = "glob", value_name = "GLOB")]

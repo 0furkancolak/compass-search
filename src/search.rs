@@ -15,6 +15,7 @@ use crate::pattern;
 use crate::render::{GROUP_SEPARATOR, Renderer, Style};
 use crate::report;
 use crate::source;
+use crate::stdin;
 use crate::walk;
 
 /// What to print about a file.
@@ -43,10 +44,16 @@ impl Outcome {
     }
 }
 
-pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
-    let regex = pattern::compile(&args.pattern, args.syntax(), args.case_mode())?;
+pub fn run(args: &Args, pattern: &str) -> Result<Outcome, Box<dyn Error>> {
+    let regex = pattern::compile(pattern, args.syntax(), args.case_mode())?;
     let walkers = walk::walkers(args)?;
     let search = Search::new(args);
+    // Only a warning: loops and CI jobs often leave an unrelated pipe on standard input.
+    if args.paths.is_empty() && stdin::is_pipe() {
+        report::error(
+            &"warning: standard input is not read, searching the current directory (name a path to hide this)",
+        );
+    }
     for walker in walkers {
         walker.run(|| {
             let mut worker =
@@ -127,6 +134,10 @@ impl Worker<'_> {
                 return WalkState::Continue;
             }
         };
+        if entry.is_stdin() {
+            self.search.fail("-: searching standard input is not supported (use ./- for a file named -)");
+            return WalkState::Continue;
+        }
         if let Some(broken_ignore_file) = entry.error() {
             report::error(broken_ignore_file);
         }

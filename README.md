@@ -9,9 +9,9 @@ Rust 1.88 veya üstü yeterlidir. Programı derleyip kurabilirsiniz:
 ```console
 $ cargo install --locked --path .
 $ compass-search -C1 'fn walker\(' src
-src/walk.rs-41-/// Returns `None` when there is nothing to walk.
-src/walk.rs:42:fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, ignore::Error> {
-src/walk.rs-43-    let Some((first, others)) = roots.split_first() else {
+src/walk.rs-42-/// Returns `None` when there is nothing to walk.
+src/walk.rs:43:fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, Box<dyn Error>> {
+src/walk.rs-44-    let Some((first, others)) = roots.split_first() else {
 ```
 
 Sık kullanılan örnekler:
@@ -32,6 +32,7 @@ compass-search -- --force               # tire ile başlayan ifade
 | `-i`, `--ignore-case` | Büyük/küçük harfi ayırmaz |
 | `-A N`, `-B N`, `-C N` | Eşleşmeden sonra, önce veya iki yanda N satır gösterir |
 | `-t TÜR`, `--type` | Dosya türü (`rust`, `py`, `js`...), tekrarlanabilir. Adlar ripgrep'inkilerle aynıdır |
+| `--type-list` | Geçerli türleri ve desenlerini listeler |
 | `-g GLOB`, `--glob` | Dosya deseni, `!` ile başlarsa hariç tutar, tekrarlanabilir |
 | `-c`, `--count` | Eşleşen satır sayısını yazar, eşleşmesi olmayan dosyayı yazmaz |
 | `-l`, `--files-with-matches` | Yalnızca dosya adını yazar |
@@ -80,9 +81,10 @@ Aynı ağaçta sekiz farklı aramanın sıralanmış çıktısı ripgrep 14.1.0 
 
 ## Sınırlar
 
-- **macOS'ta denenmedi.** Platforma özgü kod yok; `aarch64-apple-darwin` hedefi için tür denetimi (`cargo check`) Linux'ta geçti, ama program Mac'te çalıştırılmadı. Windows hedeflenmedi.
+- **macOS'ta denenmedi.** macOS'a özgü kod yok, boru denetimi (`stdin.rs`) iki sistemde ortak olan Unix çağrısını kullanır; `aarch64-apple-darwin` hedefi için tür denetimi (`cargo check`) Linux'ta geçti, ama program Mac'te çalıştırılmadı. Windows hedeflenmedi.
 - Dosyaların çıktı sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
 - Birden çok satıra yayılan eşleşme, ters arama (`-v`), tam sözcük (`-w`), değiştirme ve standart girdiden arama yok.
+- Borudan gelen metin okunmaz: yol verilmemişse uyarı yazılır ve bulunulan dizin aranır. Uyarı çıkış kodunu değiştirmez; yol olarak `.` verirseniz görünmez. `-` yolu hata verir.
 - Dosyalar belleğe bütün olarak alınır. 512 MiB'tan büyük metin dosyası aranmaz, uyarı yazılır ve çıkış kodu `2` olur.
 - UTF-16 dosyalar NUL baytı içerdiği için ikili sayılır. İkili dosyalar uyarı vermeden atlanır.
 - `.gitignore`, Git deposu olmasa da geçerlidir ve üst dizinlerdekiler de okunur; depo içindeki aramada deponun üstündeki kurallar uygulanmaz. Ev dizininizde her şeyi yok sayan bir `.gitignore` varsa depo dışındaki aramalarda `--no-ignore` gerekebilir.
