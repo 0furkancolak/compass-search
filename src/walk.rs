@@ -3,32 +3,45 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use ignore::overrides::{Override, OverrideBuilder};
 use ignore::{DirEntry, WalkBuilder, WalkParallel};
 
 use crate::cli::Args;
+use crate::globs;
 use crate::types;
-
-#[cfg(test)]
-mod tests;
 
 const CURRENT_DIRECTORY: &str = ".";
 
 /// Builds the walkers that together visit all searched paths, to be run one after the other.
-///
-/// Whether rules from above a repository apply is a setting of the whole walker, so paths inside
-/// and outside of repositories need separate ones.
+/// One walker applies the same settings to all of its paths, so different settings need separate ones.
 pub fn walkers(args: &Args) -> Result<Vec<WalkParallel>, Box<dyn Error>> {
     let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
     let roots = if args.paths.is_empty() { &default_root[..] } else { &args.paths };
-    let (inside, outside): (Vec<&Path>, Vec<&Path>) =
-        roots.iter().map(PathBuf::as_path).partition(|root| is_in_repository(root));
 
-    let mut walkers = Vec::new();
-    for (roots, rules) in [(inside, GitRules::WithinRepository), (outside, GitRules::Everywhere)] {
-        walkers.extend(walker(args, &roots, rules)?);
+    let mut groups: Vec<(Settings, Vec<&Path>)> = Vec::new();
+    for root in roots {
+        let settings = Settings::for_root(root, args);
+        match groups.iter_mut().find(|(existing, _)| *existing == settings) {
+            Some((_, roots)) => roots.push(root),
+            None => groups.push((settings, vec![root])),
+        }
     }
-    Ok(walkers)
+    groups.iter().map(|(settings, roots)| walker(args, settings, roots)).collect()
+}
+
+/// The settings that depend on the searched path.
+#[derive(Debug, PartialEq, Eq)]
+struct Settings {
+    git_rules: GitRules,
+    glob_base: PathBuf,
+}
+
+impl Settings {
+    fn for_root(root: &Path, args: &Args) -> Self {
+        Self {
+            git_rules: if is_in_repository(root) { GitRules::WithinRepository } else { GitRules::Everywhere },
+            glob_base: if args.globs.is_empty() { PathBuf::new() } else { globs::base(root) },
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,36 +52,25 @@ enum GitRules {
     Everywhere,
 }
 
-/// Returns `None` when there is nothing to walk.
-fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, Box<dyn Error>> {
-    let Some((first, others)) = roots.split_first() else {
-        return Ok(None);
-    };
-    let mut builder = WalkBuilder::new(first);
-    for root in others {
+/// `roots` must not be empty.
+fn walker(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<WalkParallel, Box<dyn Error>> {
+    let mut builder = WalkBuilder::new(roots[0]);
+    for root in &roots[1..] {
         builder.add(root);
     }
     builder
         .standard_filters(!args.no_ignore)
         .hidden(!args.hidden)
-        .require_git(rules == GitRules::WithinRepository)
-        .overrides(glob_filter(&args.globs)?)
+        .require_git(settings.git_rules == GitRules::WithinRepository)
+        .overrides(globs::filter(&args.globs, &settings.glob_base)?)
         .types(types::filter(&args.types)?)
         // Zero lets the library choose.
         .threads(args.threads.map_or(0, usize::from));
-    Ok(Some(builder.build_parallel()))
+    Ok(builder.build_parallel())
 }
 
 fn is_in_repository(path: &Path) -> bool {
     path.canonicalize().is_ok_and(|path| path.ancestors().any(|directory| directory.join(".git").exists()))
-}
-
-fn glob_filter(globs: &[String]) -> Result<Override, ignore::Error> {
-    let mut builder = OverrideBuilder::new(CURRENT_DIRECTORY);
-    for glob in globs {
-        builder.add(glob)?;
-    }
-    builder.build()
 }
 
 /// Whether to open the entry. Named pipes and devices found on the way would block or never

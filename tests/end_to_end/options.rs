@@ -1,5 +1,8 @@
 //! What is searched and what is printed.
 
+use std::os::unix::fs::symlink;
+use std::path::Path;
+
 use crate::support::Workspace;
 
 #[test]
@@ -82,6 +85,49 @@ fn type_and_glob_filters_select_files() {
     assert_eq!(names(&["-t", "rust", "-t", "py"]), ["a.rs", "b.py", "tests/d.rs"]);
     assert_eq!(names(&["-g", "*.txt"]), ["c.txt"]);
     assert_eq!(names(&["-g", "!tests/**", "-t", "rust"]), ["a.rs"]);
+}
+
+#[test]
+fn globs_are_relative_to_the_current_directory_however_a_path_is_written() {
+    let workspace = Workspace::new(&[("proj/src/b.rs", "x"), ("proj/tests/a.rs", "x")]);
+    symlink("proj", workspace.path().join("link")).unwrap();
+    let absolute = workspace.path().join("proj");
+    let linked = workspace.path().join("link");
+    let above = workspace.path();
+    let roots = [
+        Path::new("."),
+        Path::new("./"),
+        Path::new("src/.."),
+        Path::new("../proj"),
+        Path::new("./../proj/"),
+        Path::new("../link"),
+        Path::new(".."),
+        &absolute,
+        &linked,
+        above,
+    ];
+    for root in roots {
+        for glob in ["src/**", "/src/*.rs", "!tests/**", "!/tests"] {
+            let output = workspace
+                .command(&["-l", "-g", glob, "x"])
+                .current_dir(&absolute)
+                .arg(root)
+                .output()
+                .unwrap();
+            let found = String::from_utf8(output.stdout).unwrap();
+            let names: Vec<_> = found.lines().collect();
+            assert!(matches!(names[..], [name] if name.ends_with("src/b.rs")), "{root:?} {glob}: {names:?}");
+        }
+    }
+}
+
+#[test]
+fn globs_apply_to_each_path_when_they_are_written_differently() {
+    let workspace = Workspace::new(&[("src/b.rs", "x"), ("tests/a.rs", "x")]);
+    let absolute = workspace.path().join("tests");
+    let search = |glob| workspace.search(&["-l", "-g", glob, "x", "src", absolute.to_str().unwrap()]);
+    assert_eq!(search("!tests/**").text(), "src/b.rs\n");
+    assert_eq!(search("tests/**").text(), format!("{}/a.rs\n", absolute.display()));
 }
 
 #[test]

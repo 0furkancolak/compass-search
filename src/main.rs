@@ -1,6 +1,7 @@
 //! `compass-search`: a small parallel text search that respects `.gitignore`.
 
 mod cli;
+mod globs;
 mod lines;
 mod output;
 mod pattern;
