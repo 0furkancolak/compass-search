@@ -8,10 +8,10 @@ Rust 1.88 veya üstü yeterlidir. Programı derleyip kurabilirsiniz:
 
 ```console
 $ cargo install --locked --path .
-$ compass-search -C1 'fn walker' src
-src/walk.rs-15-
-src/walk.rs:16:pub fn walker(args: &Args) -> Result<WalkParallel, ignore::Error> {
-src/walk.rs-17-    let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
+$ compass-search -C1 'fn walker\(' src
+src/walk.rs-41-/// Returns `None` when there is nothing to walk.
+src/walk.rs:42:fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, ignore::Error> {
+src/walk.rs-43-    let Some((first, others)) = roots.split_first() else {
 ```
 
 Sık kullanılan örnekler:

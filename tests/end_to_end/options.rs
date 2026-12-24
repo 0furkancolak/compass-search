@@ -63,6 +63,18 @@ fn rules_from_above_a_repository_do_not_apply_inside_it() {
 }
 
 #[test]
+fn each_searched_path_decides_which_rules_from_above_apply() {
+    let workspace = Workspace::new(&[(".gitignore", "*.txt"), ("repo/note.txt", "x")]);
+    workspace.write("repo/.git/HEAD", b"ref: refs/heads/main");
+    workspace.write("plain/note.txt", b"x");
+    workspace.write("plain/take", b"x");
+    for roots in [["repo", "plain"], ["plain", "repo"]] {
+        let result = workspace.search(&["-l", "x", roots[0], roots[1]]);
+        assert_eq!(result.sorted_lines(), ["plain/take", "repo/note.txt"]);
+    }
+}
+
+#[test]
 fn type_and_glob_filters_select_files() {
     let workspace = Workspace::new(&[("a.rs", "x"), ("b.py", "x"), ("c.txt", "x"), ("tests/d.rs", "x")]);
     let names = |arguments: &[&str]| workspace.search(&[&["-l", "x"], arguments].concat()).sorted_lines();

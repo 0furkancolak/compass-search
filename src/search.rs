@@ -45,13 +45,18 @@ impl Outcome {
 
 pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
     let regex = pattern::compile(&args.pattern, args.syntax(), args.case_mode())?;
-    let walker = walk::walker(args)?;
+    let walkers = walk::walkers(args)?;
     let search = Search::new(args);
-    walker.run(|| {
-        let mut worker =
-            Worker { search: &search, regex: regex.clone(), buffer: Vec::new(), text: Vec::new() };
-        Box::new(move |entry| worker.visit(entry))
-    });
+    for walker in walkers {
+        walker.run(|| {
+            let mut worker =
+                Worker { search: &search, regex: regex.clone(), buffer: Vec::new(), text: Vec::new() };
+            Box::new(move |entry| worker.visit(entry))
+        });
+        if search.output_closed.load(Ordering::Relaxed) {
+            break;
+        }
+    }
     Ok(search.outcome())
 }
 
@@ -63,6 +68,8 @@ struct Search<'a> {
     output: Output<Stdout>,
     has_matched: AtomicBool,
     has_failed: AtomicBool,
+    /// Set when standard output accepts no more text, so searching on is pointless.
+    output_closed: AtomicBool,
 }
 
 impl<'a> Search<'a> {
@@ -82,6 +89,7 @@ impl<'a> Search<'a> {
             output: Output::new(io::stdout(), if has_groups { GROUP_SEPARATOR } else { b"" }),
             has_matched: AtomicBool::new(false),
             has_failed: AtomicBool::new(false),
+            output_closed: AtomicBool::new(false),
         }
     }
 
@@ -148,15 +156,15 @@ impl Worker<'_> {
 
     fn write_text(&self) -> WalkState {
         self.search.has_matched.store(true, Ordering::Relaxed);
-        match self.search.output.write_file(&self.text) {
-            Ok(()) => WalkState::Continue,
-            // The reader, for example `head`, has seen enough.
-            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => WalkState::Quit,
-            Err(error) => {
-                self.search.fail(&format!("standard output: {error}"));
-                WalkState::Quit
-            }
+        let Err(error) = self.search.output.write_file(&self.text) else {
+            return WalkState::Continue;
+        };
+        self.search.output_closed.store(true, Ordering::Relaxed);
+        // A broken pipe is no failure: the reader, for example `head`, has seen enough.
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            self.search.fail(&format!("standard output: {error}"));
         }
+        WalkState::Quit
     }
 }
 

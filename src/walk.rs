@@ -13,24 +13,49 @@ mod tests;
 
 const CURRENT_DIRECTORY: &str = ".";
 
-pub fn walker(args: &Args) -> Result<WalkParallel, ignore::Error> {
+/// Builds the walkers that together visit all searched paths, to be run one after the other.
+///
+/// Whether rules from above a repository apply is a setting of the whole walker, so paths inside
+/// and outside of repositories need separate ones.
+pub fn walkers(args: &Args) -> Result<Vec<WalkParallel>, ignore::Error> {
     let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
     let roots = if args.paths.is_empty() { &default_root[..] } else { &args.paths };
-    let mut builder = WalkBuilder::new(&roots[0]);
-    for root in &roots[1..] {
+    let (inside, outside): (Vec<&Path>, Vec<&Path>) =
+        roots.iter().map(PathBuf::as_path).partition(|root| is_in_repository(root));
+
+    let mut walkers = Vec::new();
+    for (roots, rules) in [(inside, GitRules::WithinRepository), (outside, GitRules::Everywhere)] {
+        walkers.extend(walker(args, &roots, rules)?);
+    }
+    Ok(walkers)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GitRules {
+    /// Rules from above the repository are left out, as Git does.
+    WithinRepository,
+    /// A .gitignore counts without a repository, for example in an unpacked archive.
+    Everywhere,
+}
+
+/// Returns `None` when there is nothing to walk.
+fn walker(args: &Args, roots: &[&Path], rules: GitRules) -> Result<Option<WalkParallel>, ignore::Error> {
+    let Some((first, others)) = roots.split_first() else {
+        return Ok(None);
+    };
+    let mut builder = WalkBuilder::new(first);
+    for root in others {
         builder.add(root);
     }
     builder
         .standard_filters(!args.no_ignore)
         .hidden(!args.hidden)
-        // Requiring a repository keeps rules from above it out, as Git does. Elsewhere, for example
-        // in an unpacked archive, a .gitignore should count although there is no repository.
-        .require_git(roots.iter().all(|root| is_in_repository(root)))
+        .require_git(rules == GitRules::WithinRepository)
         .overrides(glob_filter(&args.globs)?)
         .types(type_filter(&args.types)?)
-        // Zero lets the walker choose.
+        // Zero lets the library choose.
         .threads(args.threads.map_or(0, usize::from));
-    Ok(builder.build_parallel())
+    Ok(Some(builder.build_parallel()))
 }
 
 fn is_in_repository(path: &Path) -> bool {
