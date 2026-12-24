@@ -63,6 +63,8 @@ pub fn compile(pattern: &str, syntax: Syntax, case_mode: CaseMode) -> Result<Reg
     };
     let hir = ParserBuilder::new()
         .utf8(false)
+        // Makes `^` and `$` line anchors while the parser still knows whether `(?R)` is set.
+        .multi_line(true)
         .case_insensitive(case_mode == CaseMode::Insensitive)
         .build()
         .parse(&expression)

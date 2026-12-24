@@ -37,6 +37,14 @@ fn text_anchors_apply_to_every_line() {
 }
 
 #[test]
+fn crlf_flag_applies_to_line_anchors() {
+    for pattern in ["(?R)^b$", "(?Rm)^b$"] {
+        assert_eq!(matches(&regex(pattern), b"a\r\nb\r\nc"), [(3, 4)], "{pattern}");
+    }
+    assert_eq!(matches(&regex("^b$"), b"a\r\nb\r\nc"), []);
+}
+
+#[test]
 fn explicit_line_breaks_are_refused() {
     assert!(matches!(compile(r"a\nb", Syntax::Regex, CaseMode::Sensitive), Err(PatternError::LineBreak)));
     assert!(matches!(compile("a\nb", Syntax::Literal, CaseMode::Sensitive), Err(PatternError::LineBreak)));
