@@ -1,4 +1,4 @@
-# code-search
+# compass-search
 
 Dosyalarda paralel arama yapar (küçük ripgrep).
 
