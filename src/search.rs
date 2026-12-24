@@ -1,0 +1,178 @@
+//! Runs the search on all threads and collects the outcome.
+
+use std::error::Error;
+use std::io::{self, Stdout};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use ignore::{DirEntry, WalkState};
+use regex_automata::meta::Regex;
+
+use crate::cli::Args;
+use crate::lines::MatchingLines;
+use crate::output::{self, Output};
+use crate::pattern;
+use crate::render::{GROUP_SEPARATOR, Renderer, Style};
+use crate::report;
+use crate::source;
+use crate::walk;
+
+/// What to print about a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Lines,
+    Count,
+    FileNames,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Matched,
+    NothingMatched,
+    Failed,
+}
+
+impl Outcome {
+    /// The same exit codes as `grep`.
+    pub fn exit_code(self) -> ExitCode {
+        ExitCode::from(match self {
+            Self::Matched => 0,
+            Self::NothingMatched => 1,
+            Self::Failed => 2,
+        })
+    }
+}
+
+pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
+    let regex = pattern::compile(&args.pattern, args.syntax(), args.case_mode())?;
+    let walker = walk::walker(args)?;
+    let search = Search::new(args);
+    walker.run(|| {
+        let mut worker =
+            Worker { search: &search, regex: regex.clone(), buffer: Vec::new(), text: Vec::new() };
+        Box::new(move |entry| worker.visit(entry))
+    });
+    Ok(search.outcome())
+}
+
+/// State shared by all threads.
+struct Search<'a> {
+    args: &'a Args,
+    mode: Mode,
+    style: Style,
+    output: Output<Stdout>,
+    has_matched: AtomicBool,
+    has_failed: AtomicBool,
+}
+
+impl<'a> Search<'a> {
+    fn new(args: &'a Args) -> Self {
+        let destination = output::stdout_destination();
+        let context = args.context();
+        let mode = args.mode();
+        let has_groups = mode == Mode::Lines && context.is_enabled();
+        Self {
+            args,
+            mode,
+            style: Style {
+                color: args.color(destination),
+                context,
+                line_limit: args.line_limit(destination),
+            },
+            output: Output::new(io::stdout(), if has_groups { GROUP_SEPARATOR } else { b"" }),
+            has_matched: AtomicBool::new(false),
+            has_failed: AtomicBool::new(false),
+        }
+    }
+
+    fn fail(&self, message: &str) {
+        report::error(&message);
+        self.has_failed.store(true, Ordering::Relaxed);
+    }
+
+    fn outcome(&self) -> Outcome {
+        if self.has_failed.load(Ordering::Relaxed) {
+            Outcome::Failed
+        } else if self.has_matched.load(Ordering::Relaxed) {
+            Outcome::Matched
+        } else {
+            Outcome::NothingMatched
+        }
+    }
+}
+
+/// One search thread. Its buffers are reused from file to file.
+struct Worker<'a> {
+    search: &'a Search<'a>,
+    /// Each thread has its own copy, because a shared one makes threads wait for its scratch space.
+    regex: Regex,
+    buffer: Vec<u8>,
+    text: Vec<u8>,
+}
+
+impl Worker<'_> {
+    fn visit(&mut self, entry: Result<DirEntry, ignore::Error>) -> WalkState {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                self.search.fail(&error.to_string());
+                return WalkState::Continue;
+            }
+        };
+        if let Some(broken_ignore_file) = entry.error() {
+            report::error(broken_ignore_file);
+        }
+        if walk::is_searchable(&entry) { self.search_file(&entry) } else { WalkState::Continue }
+    }
+
+    fn search_file(&mut self, entry: &DirEntry) -> WalkState {
+        match source::read_text(entry.path(), &mut self.buffer) {
+            Ok(Some(haystack)) => {
+                self.text.clear();
+                let renderer = Renderer {
+                    style: self.search.style,
+                    regex: &self.regex,
+                    path: walk::display_path(self.search.args, entry.path()),
+                    output: &mut self.text,
+                };
+                render_file(renderer, self.search.mode, haystack);
+            }
+            Ok(None) => return WalkState::Continue,
+            Err(error) => {
+                self.search.fail(&format!("{}: {error}", entry.path().display()));
+                return WalkState::Continue;
+            }
+        }
+        if self.text.is_empty() { WalkState::Continue } else { self.write_text() }
+    }
+
+    fn write_text(&self) -> WalkState {
+        self.search.has_matched.store(true, Ordering::Relaxed);
+        match self.search.output.write_file(&self.text) {
+            Ok(()) => WalkState::Continue,
+            // The reader, for example `head`, has seen enough.
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => WalkState::Quit,
+            Err(error) => {
+                self.search.fail(&format!("standard output: {error}"));
+                WalkState::Quit
+            }
+        }
+    }
+}
+
+/// Leaves the output empty when nothing matches.
+fn render_file(mut renderer: Renderer<'_>, mode: Mode, haystack: &[u8]) {
+    let mut lines = MatchingLines::new(renderer.regex, haystack);
+    match mode {
+        Mode::Lines => renderer.matching_lines(haystack),
+        Mode::Count => match lines.count() {
+            0 => {}
+            count => renderer.count(count),
+        },
+        Mode::FileNames => {
+            if lines.next().is_some() {
+                renderer.file_name();
+            }
+        }
+    }
+}
