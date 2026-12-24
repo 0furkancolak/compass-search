@@ -1,4 +1,4 @@
-# code-search
+# compass-search
 
 Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz metin arar, `.gitignore` kurallarına uyar, sonuçları `dosya:satır:metin` biçiminde yazar.
 
@@ -8,7 +8,7 @@ Rust 1.88 veya üstü yeterlidir. Programı derleyip kurabilirsiniz:
 
 ```console
 $ cargo install --locked --path .
-$ code-search -C1 'fn walker' src
+$ compass-search -C1 'fn walker' src
 src/walk.rs-15-
 src/walk.rs:16:pub fn walker(args: &Args) -> Result<WalkParallel, ignore::Error> {
 src/walk.rs-17-    let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
@@ -17,13 +17,13 @@ src/walk.rs-17-    let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
 Sık kullanılan örnekler:
 
 ```sh
-code-search 'fn \w+_file' src        # düzenli ifade, yalnızca src altında
-code-search -F 'a.b(c)'              # düz metin
-code-search -i todo                  # büyük/küçük harf ayrımı yok
-code-search -t rust -g '!tests/**' x # yalnızca Rust dosyaları, tests hariç
-code-search -c unwrap                # dosya başına eşleşen satır sayısı
-code-search -l unwrap                # yalnızca dosya adları
-code-search -- --force               # tire ile başlayan ifade
+compass-search 'fn \w+_file' src        # düzenli ifade, yalnızca src altında
+compass-search -F 'a.b(c)'              # düz metin
+compass-search -i todo                  # büyük/küçük harf ayrımı yok
+compass-search -t rust -g '!tests/**' x # yalnızca Rust dosyaları, tests hariç
+compass-search -c unwrap                # dosya başına eşleşen satır sayısı
+compass-search -l unwrap                # yalnızca dosya adları
+compass-search -- --force               # tire ile başlayan ifade
 ```
 
 | Seçenek | Anlamı |
@@ -56,7 +56,7 @@ Geçersiz UTF-8 baytları aranır ve olduğu gibi yazılır. Terminalde 1000 bay
 
 Ubuntu'nun Linux 6.8 kaynak ağacında (83.558 metin dosyası), 4 çekirdekli bir bulut sanal makinesinde (Intel Xeon 2.10 GHz), dosyalar disk önbelleğindeyken ölçüldü. Karşılaştırılanlar ripgrep 16.0.0 ve GNU grep 3.11. Değerler milisaniye, ortalama ± standart sapma:
 
-| Arama | code-search | rg | grep | code-search -j1 | rg -j1 |
+| Arama | compass-search | rg | grep | compass-search -j1 | rg -j1 |
 |:--|--:|--:|--:|--:|--:|
 | Düz metin, `EXPORT_SYMBOL_GPL` | 206 ± 10 | 221 ± 7 | 1280 ± 172 | 699 ± 48 | 811 ± 128 |
 | Düzenli ifade, `static\s+int\s+\w+_probe\(` | 268 ± 16 | 268 ± 17 | 1311 ± 71 | 958 ± 123 | 906 ± 194 |

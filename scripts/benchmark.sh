@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Compares code-search with rg and grep on a source tree. Needs hyperfine and rg.
+# Compares compass-search with rg and grep on a source tree. Needs hyperfine and rg.
 # Usage: scripts/benchmark.sh DIRECTORY [RESULT_DIRECTORY]
 set -euo pipefail
 
 tree=${1:?usage: scripts/benchmark.sh DIRECTORY [RESULT_DIRECTORY]}
 results=$(realpath "${2:-.}")
-program=$(realpath "$(dirname "$0")/../target/release/code-search")
+program=$(realpath "$(dirname "$0")/../target/release/compass-search")
 export LC_ALL=${BENCHMARK_LOCALE:-C.UTF-8}
 
 cd "$tree"
@@ -17,8 +17,8 @@ compare() {
     echo "## $name: $options '$pattern'"
     hyperfine --shell=none --ignore-failure --warmup 1 --min-runs 5 --output=pipe \
         --export-markdown "$results/$name.md" \
-        --command-name code-search "$program $options -- '$pattern' ." \
-        --command-name 'code-search -j1' "$program -j1 $options -- '$pattern' ." \
+        --command-name compass-search "$program $options -- '$pattern' ." \
+        --command-name 'compass-search -j1' "$program -j1 $options -- '$pattern' ." \
         --command-name rg "rg --no-config --no-require-git -n --no-heading $options -- '$pattern' ." \
         --command-name 'rg -j1' "rg --no-config --no-require-git -n --no-heading -j1 $options -- '$pattern' ." \
         --command-name grep "grep -rnI $grep_options -- '$pattern' ."

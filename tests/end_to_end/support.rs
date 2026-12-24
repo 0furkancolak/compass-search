@@ -35,7 +35,7 @@ impl Workspace {
     }
 
     pub fn command(&self, arguments: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_code-search"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_compass-search"));
         command.current_dir(self.path()).args(arguments).stdin(Stdio::null());
         command
     }

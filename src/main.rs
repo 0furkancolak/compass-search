@@ -1,4 +1,4 @@
-//! `code-search`: a small parallel text search that respects `.gitignore`.
+//! `compass-search`: a small parallel text search that respects `.gitignore`.
 
 mod cli;
 mod lines;

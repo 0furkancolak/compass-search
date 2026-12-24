@@ -1,7 +1,7 @@
 use super::*;
 
 fn parse(arguments: &[&str]) -> Args {
-    Args::try_parse_from([&["code-search"], arguments].concat()).unwrap()
+    Args::try_parse_from([&["compass-search"], arguments].concat()).unwrap()
 }
 
 #[test]
@@ -34,6 +34,6 @@ fn specific_context_options_override_the_general_one() {
 #[test]
 fn rejects_contradictory_or_out_of_range_options() {
     for arguments in [&["x", "-c", "-l"][..], &["x", "-j0"], &["x", "-j257"], &["x", "-C", "-1"], &[]] {
-        assert!(Args::try_parse_from([&["code-search"], arguments].concat()).is_err(), "{arguments:?}");
+        assert!(Args::try_parse_from([&["compass-search"], arguments].concat()).is_err(), "{arguments:?}");
     }
 }
