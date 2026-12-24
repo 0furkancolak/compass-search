@@ -58,7 +58,7 @@ fn a_dash_is_refused_as_standard_input() {
 }
 
 #[test]
-fn text_piped_in_without_a_path_causes_a_warning_only() {
+fn unread_standard_input_without_a_path_causes_a_warning_only() {
     let workspace = Workspace::new(&[("a", "x\n")]);
     let search_with = |arguments: &[&str], stdin: Stdio| {
         let mut command = workspace.command(arguments);
@@ -66,15 +66,16 @@ fn text_piped_in_without_a_path_causes_a_warning_only() {
         wait_for_exit(command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap())
     };
 
-    let warned = search_with(&["x"], Stdio::piped());
-    assert_eq!((warned.code, warned.text().as_str()), (Some(0), "a:1:x\n"));
-    assert!(warned.stderr.contains("standard input is not read"), "{warned:?}");
+    let file = || Stdio::from(File::open(workspace.path().join("a")).unwrap());
 
-    let file = File::open(workspace.path().join("a")).unwrap();
+    for warned in [search_with(&["x"], Stdio::piped()), search_with(&["x"], file())] {
+        assert_eq!((warned.code, warned.text().as_str()), (Some(0), "a:1:x\n"));
+        assert!(warned.stderr.contains("standard input is not read"), "{warned:?}");
+    }
     for quiet in [
         search_with(&["x", "a"], Stdio::piped()),
         search_with(&["x"], Stdio::null()),
-        search_with(&["x"], Stdio::from(file)),
+        search_with(&["x", "a"], file()),
     ] {
         assert_eq!((quiet.code, quiet.text().as_str(), quiet.stderr.as_str()), (Some(0), "a:1:x\n", ""));
     }

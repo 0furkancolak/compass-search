@@ -48,8 +48,8 @@ pub fn run(args: &Args, pattern: &str) -> Result<Outcome, Box<dyn Error>> {
     let regex = pattern::compile(pattern, args.syntax(), args.case_mode())?;
     let walkers = walk::walkers(args)?;
     let search = Search::new(args);
-    // Only a warning: loops and CI jobs often leave an unrelated pipe on standard input.
-    if args.paths.is_empty() && stdin::is_pipe() {
+    // Only a warning: loops and CI jobs often leave an unrelated pipe or file on standard input.
+    if args.paths.is_empty() && stdin::is_redirected() {
         report::error(
             &"warning: standard input is not read, searching the current directory (name a path to hide this)",
         );
