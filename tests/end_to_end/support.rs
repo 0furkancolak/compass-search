@@ -1,6 +1,7 @@
 //! Runs the real program inside a temporary directory.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
 use std::thread;
@@ -42,6 +43,16 @@ impl Workspace {
 
     pub fn search(&self, arguments: &[&str]) -> SearchResult {
         SearchResult::from(self.command(arguments).output().unwrap())
+    }
+
+    /// Searches with a short text piped in.
+    pub fn search_input(&self, arguments: &[&str], input: &[u8]) -> SearchResult {
+        let mut command = self.command(arguments);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().unwrap();
+        // A program that does not read its input may already have closed the pipe.
+        let _ = child.stdin.take().unwrap().write_all(input);
+        wait_for_exit(child)
     }
 }
 

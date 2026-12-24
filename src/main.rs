@@ -1,8 +1,11 @@
 //! `compass-search`: a small parallel text search that respects `.gitignore`.
 
 mod cli;
+mod context;
 mod globs;
+mod json;
 mod lines;
+mod matches;
 mod output;
 mod pattern;
 mod render;
@@ -16,13 +19,12 @@ mod walk;
 use std::io;
 use std::process::ExitCode;
 
-use clap::Parser;
-
 fn main() -> ExitCode {
-    let args = cli::Args::parse();
-    let result = match &args.pattern {
-        Some(pattern) => search::run(&args, pattern),
-        None => types::print_list(io::stdout()).map(|()| search::Outcome::Matched).map_err(Into::into),
+    let args = cli::Args::from_command_line();
+    let result = if args.type_list {
+        types::print_list(io::stdout()).map(|()| search::Outcome::Matched).map_err(Into::into)
+    } else {
+        search::run(&args)
     };
     match result {
         Ok(outcome) => outcome.exit_code(),

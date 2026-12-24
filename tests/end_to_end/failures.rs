@@ -1,6 +1,5 @@
 //! Exit codes, damaged input and interrupted output.
 
-use std::fs::File;
 use std::io::Read;
 use std::os::unix::fs::symlink;
 use std::process::{Command, Stdio};
@@ -19,7 +18,12 @@ fn exit_codes_follow_grep() {
 #[test]
 fn wrong_usage_is_explained_and_exits_with_2() {
     let workspace = Workspace::new(&[("a", "x\n")]);
-    let cases: [(&[&str], &str); 9] = [
+    let cases: [(&[&str], &str); 14] = [
+        (&["-U", "-c", "x"], "cannot be used with"),
+        (&["-U", "-v", "x"], "cannot be used with"),
+        (&["--json", "-l", "x"], "cannot be used with"),
+        (&["--sort", "size", "x"], "invalid value"),
+        (&["-e", "x", "-e", "(open"], "unclosed group"),
         (&["(open"], "unclosed group"),
         (&[r"a\nb"], "line break"),
         (&[r"(\w{999}){999}"], "too large"),
@@ -45,39 +49,6 @@ fn an_unreadable_path_does_not_stop_the_others() {
         let result = workspace.search(&["x", unreadable, "a"]);
         assert_eq!((result.code, result.text().as_str()), (Some(2), "a:1:x\n"));
         assert!(result.stderr.contains(unreadable), "{result:?}");
-    }
-}
-
-#[test]
-fn a_dash_is_refused_as_standard_input() {
-    let workspace = Workspace::new(&[("a", "x\n"), ("-", "x\n")]);
-    let result = workspace.search(&["x", "-", "a"]);
-    assert_eq!((result.code, result.text().as_str()), (Some(2), "a:1:x\n"));
-    assert!(result.stderr.contains("standard input is not supported"), "{result:?}");
-    assert_eq!(workspace.search(&["x", "./-"]).text(), "./-:1:x\n");
-}
-
-#[test]
-fn unread_standard_input_without_a_path_causes_a_warning_only() {
-    let workspace = Workspace::new(&[("a", "x\n")]);
-    let search_with = |arguments: &[&str], stdin: Stdio| {
-        let mut command = workspace.command(arguments);
-        // The pipe stays open and empty, so reading it would block.
-        wait_for_exit(command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap())
-    };
-
-    let file = || Stdio::from(File::open(workspace.path().join("a")).unwrap());
-
-    for warned in [search_with(&["x"], Stdio::piped()), search_with(&["x"], file())] {
-        assert_eq!((warned.code, warned.text().as_str()), (Some(0), "a:1:x\n"));
-        assert!(warned.stderr.contains("standard input is not read"), "{warned:?}");
-    }
-    for quiet in [
-        search_with(&["x", "a"], Stdio::piped()),
-        search_with(&["x"], Stdio::null()),
-        search_with(&["x", "a"], file()),
-    ] {
-        assert_eq!((quiet.code, quiet.text().as_str(), quiet.stderr.as_str()), (Some(0), "a:1:x\n", ""));
     }
 }
 

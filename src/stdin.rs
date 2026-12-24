@@ -1,11 +1,11 @@
-//! Notices text on standard input, which this program does not read.
+//! Finds out whether text is waiting on standard input.
 
 use std::fs::File;
 use std::io;
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileTypeExt;
 
-/// Whether standard input is a pipe or a regular file. Terminals, sockets and `/dev/null` are neither.
+/// Whether standard input is a pipe, a socket or a regular file, as opposed to a terminal or `/dev/null`.
 pub fn is_redirected() -> bool {
     let Ok(descriptor) = io::stdin().as_fd().try_clone_to_owned() else {
         return false;

@@ -1,12 +1,20 @@
 use super::*;
-use crate::pattern::{CaseMode, Syntax, compile};
+use crate::matches::{Matcher, Selection};
+use crate::pattern::{Options, Reach, compile};
 
-const PLAIN: Style = Style { color: Color::Off, context: Context { before: 0, after: 0 }, line_limit: None };
+const PLAIN: Style = Style {
+    color: Color::Off,
+    context: Context { before: 0, after: 0 },
+    part: Part::WholeLine,
+    line_limit: None,
+};
 
 fn render(pattern: &str, haystack: &[u8], style: Style) -> String {
-    let regex = compile(pattern, Syntax::Regex, CaseMode::Sensitive).unwrap();
+    let regex = compile(&[pattern.to_owned()], Options::default()).unwrap();
+    let matcher =
+        Matcher { regex, reach: Reach::SingleLine, selection: Selection::Matching, line_limit: None };
     let mut output = Vec::new();
-    Renderer { style, regex: &regex, path: Path::new("f"), output: &mut output }.matching_lines(haystack);
+    Renderer { style, matches: &matcher.search(haystack), path: Path::new("f"), output: &mut output }.lines();
     String::from_utf8(output).unwrap()
 }
 

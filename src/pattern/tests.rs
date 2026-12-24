@@ -1,7 +1,11 @@
 use super::*;
 
+fn compile_one(pattern: &str, options: Options) -> Result<Regex, PatternError> {
+    compile(&[pattern.to_owned()], options)
+}
+
 fn regex(pattern: &str) -> Regex {
-    compile(pattern, Syntax::Regex, CaseMode::Sensitive).unwrap()
+    compile_one(pattern, Options::default()).unwrap()
 }
 
 fn matches(regex: &Regex, haystack: &[u8]) -> Vec<(usize, usize)> {
@@ -10,13 +14,14 @@ fn matches(regex: &Regex, haystack: &[u8]) -> Vec<(usize, usize)> {
 
 #[test]
 fn literal_syntax_disables_metacharacters() {
-    let regex = compile("a.b(", Syntax::Literal, CaseMode::Sensitive).unwrap();
+    let regex = compile_one("a.b(", Options { syntax: Syntax::Literal, ..Options::default() }).unwrap();
     assert_eq!(matches(&regex, b"axb( a.b("), [(5, 9)]);
 }
 
 #[test]
 fn ignore_case_covers_unicode_letters() {
-    let regex = compile("ÖĞE", Syntax::Literal, CaseMode::Insensitive).unwrap();
+    let regex =
+        compile_one("ÖĞE", Options { case_mode: CaseMode::Insensitive, ..Options::default() }).unwrap();
     assert!(regex.is_match("öğe"));
     assert!(!regex.is_match("oge"));
 }
@@ -45,14 +50,34 @@ fn crlf_flag_applies_to_line_anchors() {
 }
 
 #[test]
-fn explicit_line_breaks_are_refused() {
-    assert!(matches!(compile(r"a\nb", Syntax::Regex, CaseMode::Sensitive), Err(PatternError::LineBreak)));
-    assert!(matches!(compile("a\nb", Syntax::Literal, CaseMode::Sensitive), Err(PatternError::LineBreak)));
+fn explicit_line_breaks_need_a_multi_line_search() {
+    let literal = Options { syntax: Syntax::Literal, ..Options::default() };
+    assert!(matches!(compile_one(r"a\nb", Options::default()), Err(PatternError::LineBreak)));
+    assert!(matches!(compile_one("a\nb", literal), Err(PatternError::LineBreak)));
+
+    for options in [Options::default(), literal] {
+        let regex = compile_one("a\nb", Options { reach: Reach::MultiLine, ..options }).unwrap();
+        assert_eq!(matches(&regex, b"a\nb"), [(0, 3)]);
+    }
 }
 
 #[test]
 fn broken_and_oversized_patterns_are_refused() {
-    let compile = |pattern| compile(pattern, Syntax::Regex, CaseMode::Sensitive);
+    let compile = |pattern| compile_one(pattern, Options::default());
     assert!(matches!(compile("(unclosed"), Err(PatternError::Invalid(_))));
     assert!(matches!(compile(r"(\w{999}){999}"), Err(PatternError::TooLarge)));
+}
+
+#[test]
+fn any_of_several_patterns_matches() {
+    let patterns = ["b".to_owned(), "a|(?i)c".to_owned()];
+    let regex = compile(&patterns, Options::default()).unwrap();
+    assert_eq!(matches(&regex, b"abCB"), [(0, 1), (1, 2), (2, 3)]);
+}
+
+#[test]
+fn whole_words_apply_to_every_alternative() {
+    let words = Options { boundary: Boundary::WholeWord, ..Options::default() };
+    let regex = compile_one("a|ab|-", words).unwrap();
+    assert_eq!(matches(&regex, "ab a abc ab_ aş -".as_bytes()), [(0, 2), (3, 4), (17, 18)]);
 }

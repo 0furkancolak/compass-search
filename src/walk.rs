@@ -1,26 +1,65 @@
 //! Decides which files are searched.
 
 use std::error::Error;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use ignore::{DirEntry, WalkBuilder, WalkParallel};
+use ignore::{DirEntry, Walk, WalkBuilder, WalkParallel, WalkState};
 
-use crate::cli::Args;
+use crate::cli::{Args, SortOrder};
 use crate::globs;
+use crate::stdin;
 use crate::types;
 
 const CURRENT_DIRECTORY: &str = ".";
 
+/// The path that stands for standard input.
+const STANDARD_INPUT: &str = "-";
+
+/// Goes through the files below some of the searched paths.
+pub enum Walker {
+    Parallel(WalkParallel),
+    /// In the order of the paths, on one thread.
+    Sorted(Box<Walk>),
+}
+
+type Entry = Result<DirEntry, ignore::Error>;
+
+impl Walker {
+    /// Calls a visitor for each entry. Each thread gets its own visitor.
+    pub fn run<V: FnMut(Entry) -> WalkState + Send>(self, new_visitor: impl Fn() -> V) {
+        match self {
+            Self::Parallel(walker) => walker.run(|| Box::new(new_visitor())),
+            Self::Sorted(mut walker) => {
+                let mut visit = new_visitor();
+                while walker.next().is_some_and(|entry| visit(entry) != WalkState::Quit) {}
+            }
+        }
+    }
+}
+
+/// What to search when no path is given: text that is piped in, as `rg` does, or else the
+/// current directory.
+pub fn default_root() -> PathBuf {
+    PathBuf::from(if stdin::is_redirected() { STANDARD_INPUT } else { CURRENT_DIRECTORY })
+}
+
+pub fn is_standard_input(root: &Path) -> bool {
+    root == Path::new(STANDARD_INPUT)
+}
+
 /// Builds the walkers that together visit all searched paths, to be run one after the other.
 /// One walker applies the same settings to all of its paths, so different settings need separate ones.
-pub fn walkers(args: &Args) -> Result<Vec<WalkParallel>, Box<dyn Error>> {
-    let default_root = [PathBuf::from(CURRENT_DIRECTORY)];
-    let roots = if args.paths.is_empty() { &default_root[..] } else { &args.paths };
-
+pub fn walkers(args: &Args, roots: &[PathBuf]) -> Result<Vec<Walker>, Box<dyn Error>> {
     let mut groups: Vec<(Settings, Vec<&Path>)> = Vec::new();
     for root in roots {
         let settings = Settings::for_root(root, args);
-        match groups.iter_mut().find(|(existing, _)| *existing == settings) {
+        // Sorted output keeps the order of the paths, so only neighbours may be joined.
+        let candidates = match args.sort {
+            SortOrder::None => &mut groups[..],
+            SortOrder::Path => groups.last_mut().map_or(&mut [][..], std::slice::from_mut),
+        };
+        match candidates.iter_mut().find(|(existing, _)| *existing == settings) {
             Some((_, roots)) => roots.push(root),
             None => groups.push((settings, vec![root])),
         }
@@ -53,7 +92,7 @@ enum GitRules {
 }
 
 /// `roots` must not be empty.
-fn walker(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<WalkParallel, Box<dyn Error>> {
+fn walker(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<Walker, Box<dyn Error>> {
     let mut builder = WalkBuilder::new(roots[0]);
     for root in &roots[1..] {
         builder.add(root);
@@ -66,7 +105,10 @@ fn walker(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<WalkParal
         .types(types::filter(&args.types)?)
         // Zero lets the library choose.
         .threads(args.threads.map_or(0, usize::from));
-    Ok(builder.build_parallel())
+    Ok(match args.sort {
+        SortOrder::None => Walker::Parallel(builder.build_parallel()),
+        SortOrder::Path => Walker::Sorted(Box::new(builder.sort_by_file_name(OsStr::cmp).build())),
+    })
 }
 
 fn is_in_repository(path: &Path) -> bool {

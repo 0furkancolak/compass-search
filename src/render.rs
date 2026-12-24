@@ -3,10 +3,9 @@
 use std::ops::Range;
 use std::path::Path;
 
-use regex_automata::Input;
-use regex_automata::meta::Regex;
-
-use crate::lines::{Line, MatchingLines};
+use crate::context::{self, Context, Event, LineKind};
+use crate::lines::Line;
+use crate::matches::FileMatches;
 
 #[cfg(test)]
 mod tests;
@@ -28,29 +27,18 @@ pub enum Color {
     Off,
 }
 
-/// Number of lines to show around each match.
+/// How much of a selected line to print.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Context {
-    pub before: usize,
-    pub after: usize,
-}
-
-impl Context {
-    pub fn is_enabled(self) -> bool {
-        self.before > 0 || self.after > 0
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LineKind {
-    Match,
-    Context,
+pub enum Part {
+    WholeLine,
+    MatchesOnly,
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
     pub color: Color,
     pub context: Context,
+    pub part: Part,
     /// Longest line to print in full, in bytes.
     pub line_limit: Option<usize>,
 }
@@ -58,7 +46,7 @@ pub struct Style {
 /// Appends the formatted output of one file to a buffer.
 pub struct Renderer<'a> {
     pub style: Style,
-    pub regex: &'a Regex,
+    pub matches: &'a FileMatches<'a>,
     pub path: &'a Path,
     pub output: &'a mut Vec<u8>,
 }
@@ -74,93 +62,61 @@ impl Renderer<'_> {
         self.output.extend_from_slice(format!(":{count}\n").as_bytes());
     }
 
-    /// Writes every matching line together with its context, each line at most once.
-    pub fn matching_lines(&mut self, haystack: &[u8]) {
-        let mut last_printed: Option<Line> = None;
-        for matched in MatchingLines::new(self.regex, haystack) {
-            if let Some(last) = last_printed.take() {
-                last_printed = Some(self.lines_after(haystack, last, matched.range.start));
+    /// Writes the selected lines together with their context. Returns whether there are any.
+    pub fn lines(&mut self) -> bool {
+        let matches = self.matches;
+        context::visit(matches, self.style.context, &mut |event| match event {
+            Event::Gap => self.output.extend_from_slice(GROUP_SEPARATOR),
+            Event::Line(line, LineKind::Selected) if self.style.part == Part::MatchesOnly => {
+                self.matches_on(line);
             }
-            self.lines_before(haystack, &matched, last_printed.as_ref());
-            self.line(haystack, &matched, LineKind::Match);
-            last_printed = Some(matched);
-        }
-        if let Some(last) = last_printed {
-            self.lines_after(haystack, last, haystack.len());
-        }
+            Event::Line(line, kind) => self.whole_line(line, kind),
+        })
     }
 
-    /// Writes the context after `last`, stopping before the line at `limit`. Returns the last line written.
-    fn lines_after(&mut self, haystack: &[u8], mut last: Line, limit: usize) -> Line {
-        for _ in 0..self.style.context.after {
-            match last.next(haystack) {
-                Some(line) if line.range.start < limit => {
-                    self.line(haystack, &line, LineKind::Context);
-                    last = line;
-                }
-                _ => break,
-            }
-        }
-        last
-    }
-
-    /// Writes the context before `matched` that has not been printed yet.
-    fn lines_before(&mut self, haystack: &[u8], matched: &Line, last_printed: Option<&Line>) {
-        let first_unprinted = last_printed.map_or(1, |line| line.number + 1);
-        let mut first = matched.clone();
-        for _ in 0..self.style.context.before {
-            match first.previous(haystack) {
-                Some(line) if line.number >= first_unprinted => first = line,
-                _ => break,
-            }
-        }
-        if self.style.context.is_enabled() && last_printed.is_some() && first.number > first_unprinted {
-            self.output.extend_from_slice(GROUP_SEPARATOR);
-        }
-        while first.number < matched.number {
-            self.line(haystack, &first, LineKind::Context);
-            match first.next(haystack) {
-                Some(line) => first = line,
-                None => break,
+    fn matches_on(&mut self, line: &Line) {
+        let haystack = self.matches.haystack;
+        for found in self.matches.on_line(line) {
+            if !found.is_empty() {
+                self.location(line, MATCH_SEPARATOR);
+                self.styled(MATCH_STYLE, &haystack[found]);
+                self.output.push(b'\n');
             }
         }
     }
 
-    fn line(&mut self, haystack: &[u8], line: &Line, kind: LineKind) {
-        let separator = match kind {
-            LineKind::Match => MATCH_SEPARATOR,
-            LineKind::Context => CONTEXT_SEPARATOR,
-        };
-        self.path_text();
-        self.output.push(separator);
-        self.styled(NUMBER_STYLE, line.number.to_string().as_bytes());
-        self.output.push(separator);
+    fn whole_line(&mut self, line: &Line, kind: LineKind) {
+        self.location(line, if kind == LineKind::Selected { MATCH_SEPARATOR } else { CONTEXT_SEPARATOR });
 
-        let visible = self.visible_part(haystack, line, kind);
+        let is_too_long = self.style.line_limit.is_some_and(|limit| line.range.len() > limit);
+        let needs_matches = kind == LineKind::Selected && (is_too_long || self.style.color == Color::On);
+        let found = if needs_matches { self.matches.on_line(line) } else { Vec::new() };
+
+        let visible = self.visible_part(line, found.first());
         self.omission(visible.start - line.range.start, OmittedSide::Before);
-        match (kind, self.style.color) {
-            (LineKind::Match, Color::On) => self.highlighted(haystack, line, visible.clone()),
-            _ => self.output.extend_from_slice(&haystack[visible.clone()]),
-        }
+        self.highlighted(visible.clone(), &found);
         self.omission(line.range.end - visible.end, OmittedSide::After);
         self.output.push(b'\n');
     }
 
+    /// Writes where a line is: the path and the line number.
+    fn location(&mut self, line: &Line, separator: u8) {
+        self.path_text();
+        self.output.push(separator);
+        self.styled(NUMBER_STYLE, line.number.to_string().as_bytes());
+        self.output.push(separator);
+    }
+
     /// The part of a line to print: all of it, or a window that shows the first match.
-    fn visible_part(&self, haystack: &[u8], line: &Line, kind: LineKind) -> Range<usize> {
+    fn visible_part(&self, line: &Line, first_match: Option<&Range<usize>>) -> Range<usize> {
         let limit = match self.style.line_limit {
             Some(limit) if line.range.len() > limit => limit,
             _ => return line.range.clone(),
         };
-        let focus = match kind {
-            LineKind::Match => self
-                .regex
-                .find(Input::new(haystack).range(line.range.clone()))
-                .map_or(line.range.start, |found| found.start()),
-            LineKind::Context => line.range.start,
-        };
+        let focus = first_match.map_or(line.range.start, |found| found.start);
         let lead_in = limit / 4;
         let start = focus.saturating_sub(lead_in).clamp(line.range.start, line.range.end - limit);
+        let haystack = self.matches.haystack;
         character_start(haystack, start, line.range.start)
             ..character_start(haystack, start + limit, line.range.start)
     }
@@ -176,21 +132,18 @@ impl Renderer<'_> {
         self.output.extend_from_slice(note.as_bytes());
     }
 
-    fn highlighted(&mut self, haystack: &[u8], line: &Line, visible: Range<usize>) {
-        let regex = self.regex;
+    /// Writes a part of a line with the matches in it coloured.
+    fn highlighted(&mut self, visible: Range<usize>, matches: &[Range<usize>]) {
+        let haystack = self.matches.haystack;
         let mut written = visible.start;
-        for found in regex.find_iter(Input::new(haystack).range(line.range.clone())) {
-            if found.start() >= visible.end {
-                break;
+        for found in matches {
+            let start = found.start.max(written);
+            let end = found.end.min(visible.end);
+            if start < end {
+                self.output.extend_from_slice(&haystack[written..start]);
+                self.styled(MATCH_STYLE, &haystack[start..end]);
+                written = end;
             }
-            let start = found.start().max(written);
-            let end = found.end().min(visible.end);
-            if start >= end {
-                continue;
-            }
-            self.output.extend_from_slice(&haystack[written..start]);
-            self.styled(MATCH_STYLE, &haystack[start..end]);
-            written = end;
         }
         self.output.extend_from_slice(&haystack[written..visible.end]);
     }

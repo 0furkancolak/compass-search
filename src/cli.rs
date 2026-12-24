@@ -1,11 +1,15 @@
 //! Command line arguments.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
-use clap::{Parser, ValueEnum};
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser, ValueEnum};
 
-use crate::pattern::{CaseMode, Syntax};
-use crate::render::{Color, Context};
+use crate::context::Context;
+use crate::matches::Selection;
+use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
+use crate::render::{Color, Part};
 use crate::search::Mode;
 
 #[cfg(test)]
@@ -19,14 +23,19 @@ const MAX_THREADS: i64 = 256;
 #[derive(Debug, Parser)]
 #[command(version)]
 pub struct Args {
-    /// Regular expression to look for (use `--` before a pattern that starts with a dash)
+    /// Regular expression to look for (use `--` or `-e` for one that starts with a dash)
     ///
-    /// Absent only with `--type-list`.
-    #[arg(required_unless_present = "type_list")]
-    pub pattern: Option<String>,
+    /// With `-e`, there is no such argument and all arguments are paths.
+    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "patterns"])]
+    first_argument: Option<OsString>,
 
-    /// Files or directories to search [default: current directory]
+    /// Files or directories to search, `-` for standard input
+    /// [default: standard input if it is a pipe or a file, otherwise the current directory]
     pub paths: Vec<PathBuf>,
+
+    /// Pattern to look for (repeatable, a line matches if any pattern does)
+    #[arg(short = 'e', long = "regexp", value_name = "PATTERN", allow_hyphen_values = true)]
+    pub patterns: Vec<String>,
 
     /// Treat the pattern as literal text instead of a regular expression
     #[arg(short = 'F', long)]
@@ -35,6 +44,22 @@ pub struct Args {
     /// Match upper and lower case letters alike
     #[arg(short, long)]
     pub ignore_case: bool,
+
+    /// Match whole words only
+    #[arg(short, long)]
+    pub word_regexp: bool,
+
+    /// Select the lines that do not match
+    #[arg(short = 'v', long)]
+    pub invert_match: bool,
+
+    /// Let matches span lines
+    #[arg(short = 'U', long, conflicts_with_all = ["invert_match", "only_matching", "max_count", "count", "json"])]
+    pub multiline: bool,
+
+    /// Select at most N lines per file
+    #[arg(short, long, value_name = "N")]
+    pub max_count: Option<usize>,
 
     /// Show N lines after each match
     #[arg(short = 'A', long, value_name = "N")]
@@ -60,6 +85,10 @@ pub struct Args {
     #[arg(short, long = "glob", value_name = "GLOB")]
     pub globs: Vec<String>,
 
+    /// Print only the matching parts, each on its own line
+    #[arg(short, long)]
+    pub only_matching: bool,
+
     /// Print only the number of matching lines per file
     #[arg(short, long, conflicts_with = "files_with_matches")]
     pub count: bool,
@@ -67,6 +96,14 @@ pub struct Args {
     /// Print only the names of files that match
     #[arg(short = 'l', long)]
     pub files_with_matches: bool,
+
+    /// Print one JSON message per line, in the format of `rg --json`
+    #[arg(long, conflicts_with_all = ["only_matching", "count", "files_with_matches"])]
+    pub json: bool,
+
+    /// Order of the files in the output (`path` searches on a single thread)
+    #[arg(long, value_name = "ORDER", value_enum, default_value_t = SortOrder::None)]
+    pub sort: SortOrder,
 
     /// Also search files that .gitignore and similar files exclude
     #[arg(long)]
@@ -97,6 +134,13 @@ pub enum ColorChoice {
     Never,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum SortOrder {
+    /// Whichever file is done first
+    None,
+    Path,
+}
+
 /// What standard output is connected to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
@@ -108,12 +152,43 @@ pub enum Destination {
 const TERMINAL_MAX_COLUMNS: usize = 1000;
 
 impl Args {
-    pub fn syntax(&self) -> Syntax {
-        if self.fixed_strings { Syntax::Literal } else { Syntax::Regex }
+    /// Reads the command line. Exits with a message if it is wrong.
+    pub fn from_command_line() -> Self {
+        Self::parse().with_pattern().unwrap_or_else(|error| error.exit())
     }
 
-    pub fn case_mode(&self) -> CaseMode {
-        if self.ignore_case { CaseMode::Insensitive } else { CaseMode::Sensitive }
+    /// Decides whether the first argument is a pattern or a path.
+    fn with_pattern(mut self) -> Result<Self, clap::Error> {
+        let Some(argument) = self.first_argument.take() else {
+            return Ok(self);
+        };
+        if self.patterns.is_empty() {
+            let pattern = argument.into_string().map_err(|_| {
+                Self::command().error(ErrorKind::InvalidUtf8, "the pattern is not valid UTF-8")
+            })?;
+            self.patterns.push(pattern);
+        } else {
+            self.paths.insert(0, argument.into());
+        }
+        Ok(self)
+    }
+
+    pub fn pattern_options(&self) -> Options {
+        Options {
+            syntax: if self.fixed_strings { Syntax::Literal } else { Syntax::Regex },
+            case_mode: if self.ignore_case { CaseMode::Insensitive } else { CaseMode::Sensitive },
+            boundary: if self.word_regexp { Boundary::WholeWord } else { Boundary::Anywhere },
+            reach: if self.multiline { Reach::MultiLine } else { Reach::SingleLine },
+        }
+    }
+
+    pub fn selection(&self) -> Selection {
+        if self.invert_match { Selection::NotMatching } else { Selection::Matching }
+    }
+
+    /// Lines selected by `-v` have no matching parts, so they are printed whole.
+    pub fn part(&self) -> Part {
+        if self.only_matching && !self.invert_match { Part::MatchesOnly } else { Part::WholeLine }
     }
 
     pub fn mode(&self) -> Mode {
@@ -121,6 +196,8 @@ impl Args {
             Mode::FileNames
         } else if self.count {
             Mode::Count
+        } else if self.json {
+            Mode::Json
         } else {
             Mode::Lines
         }

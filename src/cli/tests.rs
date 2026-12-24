@@ -1,7 +1,7 @@
 use super::*;
 
 fn parse(arguments: &[&str]) -> Args {
-    Args::try_parse_from([&["compass-search"], arguments].concat()).unwrap()
+    Args::try_parse_from([&["compass-search"], arguments].concat()).unwrap().with_pattern().unwrap()
 }
 
 #[test]
@@ -36,4 +36,15 @@ fn rejects_contradictory_or_out_of_range_options() {
     for arguments in [&["x", "-c", "-l"][..], &["x", "-j0"], &["x", "-j257"], &["x", "-C", "-1"], &[]] {
         assert!(Args::try_parse_from([&["compass-search"], arguments].concat()).is_err(), "{arguments:?}");
     }
+}
+
+#[test]
+fn first_argument_is_a_pattern_or_a_path() {
+    let positional = parse(&["x", "a", "b"]);
+    assert_eq!(positional.patterns, ["x"]);
+    assert_eq!(positional.paths, [PathBuf::from("a"), PathBuf::from("b")]);
+
+    let named = parse(&["a", "b", "-e", "x", "-e", "-y"]);
+    assert_eq!(named.patterns, ["x", "-y"]);
+    assert_eq!(named.paths, [PathBuf::from("a"), PathBuf::from("b")]);
 }

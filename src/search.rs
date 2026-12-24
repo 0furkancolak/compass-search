@@ -2,20 +2,20 @@
 
 use std::error::Error;
 use std::io::{self, Stdout};
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use ignore::{DirEntry, WalkState};
-use regex_automata::meta::Regex;
 
 use crate::cli::Args;
-use crate::lines::MatchingLines;
+use crate::json;
+use crate::matches::{FileMatches, Matcher};
 use crate::output::{self, Output};
 use crate::pattern;
 use crate::render::{GROUP_SEPARATOR, Renderer, Style};
 use crate::report;
-use crate::source;
-use crate::stdin;
+use crate::source::{self, ReadError};
 use crate::walk;
 
 /// What to print about a file.
@@ -24,6 +24,7 @@ pub enum Mode {
     Lines,
     Count,
     FileNames,
+    Json,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,21 +45,30 @@ impl Outcome {
     }
 }
 
-pub fn run(args: &Args, pattern: &str) -> Result<Outcome, Box<dyn Error>> {
-    let regex = pattern::compile(pattern, args.syntax(), args.case_mode())?;
-    let walkers = walk::walkers(args)?;
-    let search = Search::new(args);
-    // Only a warning: loops and CI jobs often leave an unrelated pipe or file on standard input.
-    if args.paths.is_empty() && stdin::is_redirected() {
-        report::error(
-            &"warning: standard input is not read, searching the current directory (name a path to hide this)",
-        );
+/// How standard input is called in the output, as in `rg`.
+const STANDARD_INPUT_NAME: &str = "<stdin>";
+
+pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
+    let options = args.pattern_options();
+    let matcher = Matcher {
+        regex: pattern::compile(&args.patterns, options)?,
+        reach: options.reach,
+        selection: args.selection(),
+        line_limit: args.max_count,
+    };
+    let roots = if args.paths.is_empty() { vec![walk::default_root()] } else { args.paths.clone() };
+    let walkers = walk::walkers(args, &roots)?;
+    if args.paths.is_empty() && walk::is_standard_input(&roots[0]) {
+        // In a loop such as `while read`, this would silently use up the input of the loop.
+        report::error(&"searching standard input (name a path to search files, or - to hide this note)");
     }
+
+    let search = Search::new(args);
     for walker in walkers {
         walker.run(|| {
             let mut worker =
-                Worker { search: &search, regex: regex.clone(), buffer: Vec::new(), text: Vec::new() };
-            Box::new(move |entry| worker.visit(entry))
+                Worker { search: &search, matcher: matcher.clone(), buffer: Vec::new(), text: Vec::new() };
+            move |entry| worker.visit(entry)
         });
         if search.output_closed.load(Ordering::Relaxed) {
             break;
@@ -91,6 +101,7 @@ impl<'a> Search<'a> {
             style: Style {
                 color: args.color(destination),
                 context,
+                part: args.part(),
                 line_limit: args.line_limit(destination),
             },
             output: Output::new(io::stdout(), if has_groups { GROUP_SEPARATOR } else { b"" }),
@@ -103,6 +114,34 @@ impl<'a> Search<'a> {
     fn fail(&self, message: &str) {
         report::error(&message);
         self.has_failed.store(true, Ordering::Relaxed);
+    }
+
+    /// Reports a file that cannot be searched and goes on with the others.
+    fn skip(&self, path: &Path, error: &ReadError) -> WalkState {
+        self.fail(&format!("{}: {error}", path.display()));
+        WalkState::Continue
+    }
+
+    /// Prints what was found in one file. `text` is a buffer to be reused.
+    fn print(&self, matches: &FileMatches<'_>, path: &Path, text: &mut Vec<u8>) -> WalkState {
+        text.clear();
+        let renderer = Renderer { style: self.style, matches, path, output: text };
+        if render_file(renderer, self.mode) {
+            self.has_matched.store(true, Ordering::Relaxed);
+        }
+        if text.is_empty() { WalkState::Continue } else { self.write(text) }
+    }
+
+    fn write(&self, text: &[u8]) -> WalkState {
+        let Err(error) = self.output.write_file(text) else {
+            return WalkState::Continue;
+        };
+        self.output_closed.store(true, Ordering::Relaxed);
+        // A broken pipe is no failure: the reader, for example `head`, has seen enough.
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            self.fail(&format!("standard output: {error}"));
+        }
+        WalkState::Quit
     }
 
     fn outcome(&self) -> Outcome {
@@ -119,8 +158,7 @@ impl<'a> Search<'a> {
 /// One search thread. Its buffers are reused from file to file.
 struct Worker<'a> {
     search: &'a Search<'a>,
-    /// Each thread has its own copy, because a shared one makes threads wait for its scratch space.
-    regex: Regex,
+    matcher: Matcher,
     buffer: Vec<u8>,
     text: Vec<u8>,
 }
@@ -135,8 +173,7 @@ impl Worker<'_> {
             }
         };
         if entry.is_stdin() {
-            self.search.fail("-: searching standard input is not supported (use ./- for a file named -)");
-            return WalkState::Continue;
+            return self.search_standard_input();
         }
         if let Some(broken_ignore_file) = entry.error() {
             report::error(broken_ignore_file);
@@ -144,54 +181,56 @@ impl Worker<'_> {
         if walk::is_searchable(&entry) { self.search_file(&entry) } else { WalkState::Continue }
     }
 
+    fn search_standard_input(&mut self) -> WalkState {
+        const UNKNOWN_SIZE: u64 = 0;
+        let name = Path::new(STANDARD_INPUT_NAME);
+        match source::read_text_from(io::stdin().lock(), UNKNOWN_SIZE, &mut self.buffer) {
+            Ok(Some(haystack)) => {
+                let matches = self.matcher.search(haystack);
+                self.search.print(&matches, name, &mut self.text)
+            }
+            Ok(None) => {
+                report::error(&format!("{STANDARD_INPUT_NAME}: binary data, skipped"));
+                WalkState::Continue
+            }
+            Err(error) => self.search.skip(name, &error),
+        }
+    }
+
     fn search_file(&mut self, entry: &DirEntry) -> WalkState {
         match source::read_text(entry.path(), &mut self.buffer) {
             Ok(Some(haystack)) => {
-                self.text.clear();
-                let renderer = Renderer {
-                    style: self.search.style,
-                    regex: &self.regex,
-                    path: walk::display_path(self.search.args, entry.path()),
-                    output: &mut self.text,
-                };
-                render_file(renderer, self.search.mode, haystack);
+                let matches = self.matcher.search(haystack);
+                let path = walk::display_path(self.search.args, entry.path());
+                self.search.print(&matches, path, &mut self.text)
             }
-            Ok(None) => return WalkState::Continue,
-            Err(error) => {
-                self.search.fail(&format!("{}: {error}", entry.path().display()));
-                return WalkState::Continue;
-            }
+            Ok(None) => WalkState::Continue,
+            Err(error) => self.search.skip(entry.path(), &error),
         }
-        if self.text.is_empty() { WalkState::Continue } else { self.write_text() }
-    }
-
-    fn write_text(&self) -> WalkState {
-        self.search.has_matched.store(true, Ordering::Relaxed);
-        let Err(error) = self.search.output.write_file(&self.text) else {
-            return WalkState::Continue;
-        };
-        self.search.output_closed.store(true, Ordering::Relaxed);
-        // A broken pipe is no failure: the reader, for example `head`, has seen enough.
-        if error.kind() != io::ErrorKind::BrokenPipe {
-            self.search.fail(&format!("standard output: {error}"));
-        }
-        WalkState::Quit
     }
 }
 
-/// Leaves the output empty when nothing matches.
-fn render_file(mut renderer: Renderer<'_>, mode: Mode, haystack: &[u8]) {
-    let mut lines = MatchingLines::new(renderer.regex, haystack);
+/// Appends the output about one file. Returns whether any line was selected, which is not the same
+/// as having output: an empty match has no matching part to print.
+fn render_file(mut renderer: Renderer<'_>, mode: Mode) -> bool {
     match mode {
-        Mode::Lines => renderer.matching_lines(haystack),
-        Mode::Count => match lines.count() {
-            0 => {}
-            count => renderer.count(count),
-        },
+        Mode::Lines => renderer.lines(),
+        Mode::Json => {
+            json::write_file(renderer.matches, renderer.style.context, renderer.path, renderer.output)
+        }
+        Mode::Count => {
+            let count = renderer.matches.lines().count();
+            if count > 0 {
+                renderer.count(count);
+            }
+            count > 0
+        }
         Mode::FileNames => {
-            if lines.next().is_some() {
+            let is_selected = renderer.matches.lines().next().is_some();
+            if is_selected {
                 renderer.file_name();
             }
+            is_selected
         }
     }
 }

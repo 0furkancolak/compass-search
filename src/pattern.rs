@@ -1,7 +1,8 @@
-//! Compiles the user's pattern into a regex whose matches never leave a single line.
+//! Compiles the user's patterns into one regex.
 //!
 //! Whole files are searched in one go, which is much faster than line by line. That is only
-//! correct if a match cannot span lines, so the parsed pattern is rewritten to guarantee it.
+//! correct if a match cannot span lines, so the parsed patterns are rewritten to guarantee it
+//! unless the user asks for matches that do.
 
 use std::fmt;
 
@@ -18,16 +19,41 @@ mod tests;
 /// Upper bound for the compiled automaton, so that a pattern like `(\w{999}){999}` is refused.
 const MAX_COMPILED_BYTES: usize = 10 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Syntax {
+    #[default]
     Regex,
     Literal,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CaseMode {
+    #[default]
     Sensitive,
     Insensitive,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Boundary {
+    #[default]
+    Anywhere,
+    WholeWord,
+}
+
+/// Whether a match may span several lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Reach {
+    #[default]
+    SingleLine,
+    MultiLine,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    pub syntax: Syntax,
+    pub case_mode: CaseMode,
+    pub boundary: Boundary,
+    pub reach: Reach,
 }
 
 #[derive(Debug)]
@@ -56,8 +82,21 @@ impl fmt::Display for PatternError {
 
 impl std::error::Error for PatternError {}
 
-pub fn compile(pattern: &str, syntax: Syntax, case_mode: CaseMode) -> Result<Regex, PatternError> {
-    let expression = match syntax {
+/// Compiles a regex that matches wherever one of the patterns does.
+pub fn compile(patterns: &[String], options: Options) -> Result<Regex, PatternError> {
+    let alternatives: Vec<_> =
+        patterns.iter().map(|pattern| parse(pattern, options)).collect::<Result<_, _>>()?;
+    let hir = with_boundary(Hir::alternation(alternatives), options.boundary);
+
+    let config = Regex::config().utf8_empty(false).nfa_size_limit(Some(MAX_COMPILED_BYTES));
+    Regex::builder().configure(config).build_from_hir(&hir).map_err(|error| match error.size_limit() {
+        Some(_) => PatternError::TooLarge,
+        None => PatternError::Unsupported(Box::new(error)),
+    })
+}
+
+fn parse(pattern: &str, options: Options) -> Result<Hir, PatternError> {
+    let expression = match options.syntax {
         Syntax::Regex => pattern.to_owned(),
         Syntax::Literal => regex_syntax::escape(pattern),
     };
@@ -65,18 +104,25 @@ pub fn compile(pattern: &str, syntax: Syntax, case_mode: CaseMode) -> Result<Reg
         .utf8(false)
         // Makes `^` and `$` line anchors while the parser still knows whether `(?R)` is set.
         .multi_line(true)
-        .case_insensitive(case_mode == CaseMode::Insensitive)
+        .case_insensitive(options.case_mode == CaseMode::Insensitive)
         .build()
         .parse(&expression)
         .map_err(|error| PatternError::Invalid(Box::new(error)))?;
+    match options.reach {
+        Reach::SingleLine => confine_to_line(hir),
+        Reach::MultiLine => Ok(hir),
+    }
+}
 
-    let config = Regex::config().utf8_empty(false).nfa_size_limit(Some(MAX_COMPILED_BYTES));
-    Regex::builder().configure(config).build_from_hir(&confine_to_line(hir)?).map_err(|error| {
-        match error.size_limit() {
-            Some(_) => PatternError::TooLarge,
-            None => PatternError::Unsupported(Box::new(error)),
+/// Requires that no word character touches the match. Unlike `\b`, this also allows a match that
+/// itself starts or ends with something other than a word character.
+fn with_boundary(hir: Hir, boundary: Boundary) -> Hir {
+    match boundary {
+        Boundary::Anywhere => hir,
+        Boundary::WholeWord => {
+            Hir::concat(vec![Hir::look(Look::WordStartHalfUnicode), hir, Hir::look(Look::WordEndHalfUnicode)])
         }
-    })
+    }
 }
 
 /// Rewrites the pattern so that it cannot consume a line break and so that

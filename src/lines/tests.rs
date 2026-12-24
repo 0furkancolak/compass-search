@@ -1,8 +1,8 @@
 use super::*;
-use crate::pattern::{CaseMode, Syntax, compile};
+use crate::pattern::{Options, compile};
 
 fn matching_lines(pattern: &str, haystack: &str) -> Vec<(usize, String)> {
-    let regex = compile(pattern, Syntax::Regex, CaseMode::Sensitive).unwrap();
+    let regex = compile(&[pattern.to_owned()], Options::default()).unwrap();
     MatchingLines::new(&regex, haystack.as_bytes())
         .map(|line| (line.number, haystack[line.range].to_owned()))
         .collect()
@@ -28,7 +28,7 @@ fn empty_matches_count_real_lines_only() {
 fn searching_whole_buffer_equals_searching_line_by_line() {
     let haystack = "fn main() {\n\n  let a = 1;\r\n\tb\n}\nend a";
     for pattern in [r"\s", r"\s+$", "^", "$", r"[^a]+", r"\ba\b", r"\A\s", r"a?", r"(?s).*b", "^$"] {
-        let regex = compile(pattern, Syntax::Regex, CaseMode::Sensitive).unwrap();
+        let regex = compile(&[pattern.to_owned()], Options::default()).unwrap();
         let expected: Vec<_> = haystack
             .split('\n')
             .enumerate()
