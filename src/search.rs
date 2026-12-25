@@ -25,6 +25,9 @@ pub enum Mode {
     Lines,
     Count,
     FileNames,
+    FileNamesWithoutMatch,
+    /// The files are not even opened.
+    AllFileNames,
     Json,
 }
 
@@ -181,7 +184,10 @@ impl Worker<'_> {
         if let Some(broken_ignore_file) = entry.error() {
             report::error(broken_ignore_file);
         }
-        if walk::is_searchable(&entry) { self.search_file(&entry) } else { WalkState::Continue }
+        if !walk::is_searchable(&entry) || !walk::has_wanted_age(self.search.args, &entry) {
+            return WalkState::Continue;
+        }
+        if self.search.mode == Mode::AllFileNames { self.list_file(&entry) } else { self.search_file(&entry) }
     }
 
     fn search_standard_input(&mut self) -> WalkState {
@@ -198,6 +204,11 @@ impl Worker<'_> {
             }
             Err(error) => self.search.skip(name, &error),
         }
+    }
+
+    fn list_file(&mut self, entry: &DirEntry) -> WalkState {
+        let path = walk::display_path(self.search.args, entry.path());
+        self.search.print(&self.matcher.search(b""), path, &mut self.text)
     }
 
     fn search_file(&mut self, entry: &DirEntry) -> WalkState {
@@ -228,12 +239,17 @@ fn render_file(mut renderer: Renderer<'_>, mode: Mode) -> bool {
             }
             count > 0
         }
-        Mode::FileNames => {
-            let is_selected = renderer.matches.lines().next().is_some();
-            if is_selected {
+        Mode::FileNames | Mode::FileNamesWithoutMatch | Mode::AllFileNames => {
+            let has_match = || renderer.matches.lines().next().is_some();
+            let is_wanted = match mode {
+                Mode::FileNames => has_match(),
+                Mode::FileNamesWithoutMatch => !has_match(),
+                _ => true,
+            };
+            if is_wanted {
                 renderer.file_name();
             }
-            is_selected
+            is_wanted
         }
     }
 }

@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, ValueEnum};
@@ -11,6 +12,7 @@ use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
 use crate::render::{Color, Part};
 use crate::search::Mode;
+use crate::units;
 
 #[cfg(test)]
 mod tests;
@@ -25,8 +27,8 @@ const MAX_THREADS: i64 = 256;
 pub struct Args {
     /// Regular expression to look for (use `--` or `-e` for one that starts with a dash)
     ///
-    /// With `-e` or `-f`, there is no such argument and all arguments are paths.
-    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "patterns", "pattern_files"])]
+    /// With `-e`, `-f` or `--files`, there is no such argument and all arguments are paths.
+    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "files", "patterns", "pattern_files"])]
     first_argument: Option<OsString>,
 
     /// Files or directories to search, `-` for standard input
@@ -89,33 +91,69 @@ pub struct Args {
     #[arg(short = 't', long = "type", value_name = "TYPE")]
     pub types: Vec<String>,
 
+    /// Skip files of this type (repeatable)
+    #[arg(short = 'T', long = "type-not", value_name = "TYPE")]
+    pub excluded_types: Vec<String>,
+
+    /// Define a type or extend an existing one, e.g. 'web:*.{html,css}' (repeatable)
+    #[arg(long = "type-add", value_name = "NAME:GLOB")]
+    pub type_definitions: Vec<String>,
+
     /// List the types known to --type and exit
-    #[arg(long, exclusive = true)]
+    #[arg(long, conflicts_with = "first_argument")]
     pub type_list: bool,
 
     /// Search only files matching this glob, or skip them with a leading `!` (repeatable)
     #[arg(short, long = "glob", value_name = "GLOB")]
     pub globs: Vec<String>,
 
+    /// Descend at most N directories deep
+    #[arg(long, value_name = "N")]
+    pub max_depth: Option<usize>,
+
+    /// Skip files larger than this, e.g. 500K or 10M
+    #[arg(long, value_name = "SIZE", value_parser = units::parse_size)]
+    pub max_filesize: Option<u64>,
+
+    /// Search only files changed within this time, e.g. 30m, 2h, 3d or 1w
+    #[arg(long, value_name = "TIME", value_parser = units::parse_duration)]
+    pub changed_within: Option<Duration>,
+
+    /// Search only files not changed within this time
+    #[arg(long, value_name = "TIME", value_parser = units::parse_duration)]
+    pub changed_before: Option<Duration>,
+
     /// Print only the matching parts, each on its own line
     #[arg(short, long)]
     pub only_matching: bool,
 
     /// Print only the number of matching lines per file
-    #[arg(short, long, conflicts_with = "files_with_matches")]
+    #[arg(short, long, group = "output")]
     pub count: bool,
 
     /// Print only the names of files that match
-    #[arg(short = 'l', long)]
+    #[arg(short = 'l', long, group = "output")]
     pub files_with_matches: bool,
 
+    /// Print only the names of files without a match
+    #[arg(long, group = "output")]
+    pub files_without_match: bool,
+
+    /// Print the names of the files that would be searched
+    #[arg(long, group = "output")]
+    pub files: bool,
+
     /// Print one JSON message per line, in the format of `rg --json`
-    #[arg(long, conflicts_with_all = ["only_matching", "count", "files_with_matches"])]
+    #[arg(long, group = "output", conflicts_with = "only_matching")]
     pub json: bool,
 
-    /// Order of the files in the output (`path` searches on a single thread)
-    #[arg(long, value_name = "ORDER", value_enum, default_value_t = SortOrder::None)]
-    pub sort: SortOrder,
+    /// Order of the files in the output (searches on a single thread)
+    #[arg(long, value_name = "KEY", value_enum, overrides_with = "sortr")]
+    sort: Option<SortKey>,
+
+    /// Like --sort, in reverse
+    #[arg(long, value_name = "KEY", value_enum, overrides_with = "sort")]
+    sortr: Option<SortKey>,
 
     /// Also search files that .gitignore and similar files exclude
     #[arg(long)]
@@ -147,10 +185,20 @@ pub enum ColorChoice {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
-pub enum SortOrder {
-    /// Whichever file is done first
+pub enum SortKey {
+    /// No order, whichever file is done first
     None,
     Path,
+    /// Time of the last change, oldest first
+    Modified,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Whichever file is done first.
+    None,
+    Ascending(SortKey),
+    Descending(SortKey),
 }
 
 /// What standard output is connected to.
@@ -174,7 +222,7 @@ impl Args {
         let Some(argument) = self.first_argument.take() else {
             return Ok(self);
         };
-        if self.patterns.is_empty() && self.pattern_files.is_empty() {
+        if self.patterns.is_empty() && self.pattern_files.is_empty() && !self.files {
             let pattern = argument.into_string().map_err(|_| {
                 Self::command().error(ErrorKind::InvalidUtf8, "the pattern is not valid UTF-8")
             })?;
@@ -218,10 +266,22 @@ impl Args {
             Mode::FileNames
         } else if self.count {
             Mode::Count
+        } else if self.files_without_match {
+            Mode::FileNamesWithoutMatch
+        } else if self.files {
+            Mode::AllFileNames
         } else if self.json {
             Mode::Json
         } else {
             Mode::Lines
+        }
+    }
+
+    pub fn order(&self) -> Order {
+        match (self.sort, self.sortr) {
+            (None | Some(SortKey::None), None) | (_, Some(SortKey::None)) => Order::None,
+            (_, Some(key)) => Order::Descending(key),
+            (Some(key), None) => Order::Ascending(key),
         }
     }
 

@@ -18,7 +18,12 @@ fn exit_codes_follow_grep() {
 #[test]
 fn wrong_usage_is_explained_and_exits_with_2() {
     let workspace = Workspace::new(&[("a", "x\n")]);
-    let cases: [(&[&str], &str); 14] = [
+    let cases: [(&[&str], &str); 19] = [
+        (&["--files", "-l"], "cannot be used with"),
+        (&["--type-add", "bad", "x"], "bad"),
+        (&["--max-filesize", "10x", "x"], "10x"),
+        (&["--changed-within", "soon", "x"], "soon"),
+        (&["--changed-within", "99999999999999999w", "x"], "too large"),
         (&["-U", "-c", "x"], "cannot be used with"),
         (&["-U", "-v", "x"], "cannot be used with"),
         (&["--json", "-l", "x"], "cannot be used with"),

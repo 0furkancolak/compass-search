@@ -15,6 +15,7 @@ mod search;
 mod source;
 mod stdin;
 mod types;
+mod units;
 mod walk;
 
 use std::io;
@@ -23,7 +24,7 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     let args = cli::Args::from_command_line();
     let result = if args.type_list {
-        types::print_list(io::stdout()).map(|()| search::Outcome::Matched).map_err(Into::into)
+        types::print_list(&args.type_definitions, io::stdout()).map(|()| search::Outcome::Matched)
     } else {
         search::run(&args)
     };
