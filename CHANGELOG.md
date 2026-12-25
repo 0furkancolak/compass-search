@@ -1,0 +1,14 @@
+# Değişiklikler
+
+## 0.1.0
+
+İlk sürüm.
+
+- Düzenli ifade veya düz metinle paralel arama, `.gitignore` desteği
+- Harf ayrımı, tam sözcük, ters seçim, satır aşan eşleşme, dosyadan ifade okuma
+- Tür, desen, derinlik, boyut ve değişiklik zamanına göre dosya seçimi
+- gzip, Zstandard ve BOM'lu UTF-16 dosyalarda arama
+- Bağlam ve başlık satırları, sütun, yalnızca çıktıda değiştirme, toplamlar, `rg --json` biçimi
+- Akan standart girdide satırlar geldikçe sonuç
+- Yazdıkça arayan ekran, dosya önizlemesi ve düzenleyicide açma
+- Kullanıcı ayar dosyası ve kabuk tamamlama betikleri

@@ -1,13 +1,33 @@
+<img src="assets/logo/logo.svg" alt="" width="120" align="right">
+
 # compass-search
+
+[English](README.en.md)
 
 Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz metin arar, `.gitignore` kurallarına uyar, sonuçları `dosya:satır:metin` biçiminde yazar. İsterseniz yazdıkça arayan bir ekranı da vardır. Program hiçbir dosyayı değiştirmez.
 
-## Çalıştırma
+## Kurulum
 
-Rust 1.88 veya üstü yeterlidir. Programı derleyip kurabilirsiniz:
+**Paketten:** [Releases](https://github.com/0furkancolak/compass-search/releases) sayfasından sisteminize uygun arşivi indirip açabilir, programı `PATH` içindeki bir dizine koyabilirsiniz:
+
+```sh
+tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # macOS'ta: unzip compass-search-*.zip
+sudo install compass-search-*/compass-search /usr/local/bin/
+```
+
+macOS paketi Apple sertifikasıyla imzalanmadıysa macOS indirilen programı engeller. `SHA256SUMS` değerini denetledikten sonra `xattr -d com.apple.quarantine /usr/local/bin/compass-search` ile izin verebilirsiniz.
+
+**Kaynaktan:** Rust 1.88 veya üstü gerekir:
+
+```sh
+git clone https://github.com/0furkancolak/compass-search
+cd compass-search
+cargo install --locked --path .
+```
+
+## Kullanım
 
 ```console
-$ cargo install --locked --path .
 $ compass-search -C1 'fn walkers\(' src
 src/walk.rs-63-/// One walker applies the same settings to all of its paths, so different settings need separate ones.
 src/walk.rs:64:pub fn walkers(args: &Args, roots: &[PathBuf]) -> Result<Vec<Walker>, Box<dyn Error>> {
@@ -208,6 +228,7 @@ scripts/benchmark.sh /kaynak/agaci
 - Standart girdi `-U`, `-z`, `--heading-context`, UTF-16 metin veya başka yollarla birlikte verildiğinde sonuna kadar okunduktan sonra aranır. İkili veri gelirse not yazılır ve arama orada biter.
 - Dosyalar belleğe bütün olarak alınır. 512 MiB'tan büyük metin dosyası veya açılınca bu sınırı aşan sıkıştırılmış dosya aranmaz, uyarı yazılır ve çıkış kodu `2` olur.
 - UTF-16 yalnızca BOM ile başlıyorsa tanınır, yoksa NUL baytları yüzünden ikili sayılır. İkili dosyalar uyarı vermeden atlanır.
+- `$` satır sonunu `\n` sayar. Windows satır sonlu (`\r\n`) dosyalarda `metin$` eşleşmez, `metin\r?$` yazabilirsiniz; `rg` de varsayılan olarak böyledir.
 - `-z` yalnızca gzip ve Zstandard tanır; bzip2, xz ve zip açılmaz, tar arşivi tek bir ikili dosya sayılır.
 - Değişiklik zamanı ve boyut süzgeçleri dosya sisteminin bildirdiği değerlere güvenir; zamanı okunamayan dosya aranır.
 - Canlı ekran en çok 10.000 sonuç gösterir; sınır aşılırsa bunların hangileri olacağı değişebilir. Önizleme 150 satır öncesini ve sonrasını kapsar. `-e`, `-f`, `-U`, `-o`, `-r` ve çıktı biçimi seçenekleriyle birlikte kullanılamaz.
@@ -226,3 +247,9 @@ cargo test --locked
 ```
 
 Birim testleri `src/<modül>/tests.rs` içinde, programı gerçekten çalıştıran testler `tests/end_to_end/` altındadır.
+
+Paket hazırlama ve yayın adımları [docs/YAYIN.md](docs/YAYIN.md) dosyasındadır.
+
+## Lisans
+
+[MIT](LICENSE). Paketler, [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasında listelenen kütüphaneleri de içerir. Güvenlik sorunlarını nasıl bildireceğiniz [SECURITY.md](SECURITY.md) dosyasındadır. Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.

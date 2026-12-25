@@ -33,6 +33,10 @@ make_app() {
     cp "$binary" "$contents/MacOS/$name"
 }
 
+# Panic messages contain source paths. Without this, the program would show the home directory of
+# whoever built it. Cargo expects the flags to be separated by this control character.
+separator=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo${separator}--remap-path-prefix=$PWD=/build"
 cargo build --release --locked ${features[@]+"${features[@]}"}
 binary="${CARGO_TARGET_DIR:-target}/release/$name"
 

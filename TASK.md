@@ -21,6 +21,7 @@ Dosyalarda paralel arama yapar (küçük ripgrep).
 - Coloured output only on a terminal; output of one file is never mixed with another; exit codes 0, 1 and 2 as in `grep`.
 - Skip binary files, handle invalid UTF-8 and very long lines, stop quietly on a closed pipe.
 - Measure against `rg` or `grep` on a real source tree and put the honest numbers in the README.
+- Be ready for a public release: a package with its licences, a logo, installation notes, a changelog and a short English README. Publishing itself stays with the owner.
 
 ## Done
 
