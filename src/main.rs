@@ -8,6 +8,7 @@ mod lines;
 mod matches;
 mod output;
 mod pattern;
+mod pattern_file;
 mod render;
 mod report;
 mod search;

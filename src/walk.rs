@@ -40,8 +40,13 @@ impl Walker {
 
 /// What to search when no path is given: text that is piped in, as `rg` does, or else the
 /// current directory.
-pub fn default_root() -> PathBuf {
-    PathBuf::from(if stdin::is_redirected() { STANDARD_INPUT } else { CURRENT_DIRECTORY })
+pub fn default_root(args: &Args) -> PathBuf {
+    let is_input_used_up = args.pattern_files.iter().any(|path| is_standard_input(path));
+    PathBuf::from(if stdin::is_redirected() && !is_input_used_up {
+        STANDARD_INPUT
+    } else {
+        CURRENT_DIRECTORY
+    })
 }
 
 pub fn is_standard_input(root: &Path) -> bool {

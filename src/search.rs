@@ -13,6 +13,7 @@ use crate::json;
 use crate::matches::{FileMatches, Matcher};
 use crate::output::{self, Output};
 use crate::pattern;
+use crate::pattern_file;
 use crate::render::{GROUP_SEPARATOR, Renderer, Style};
 use crate::report;
 use crate::source::{self, ReadError};
@@ -50,13 +51,15 @@ const STANDARD_INPUT_NAME: &str = "<stdin>";
 
 pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
     let options = args.pattern_options();
+    let mut patterns = args.patterns.clone();
+    patterns.extend(pattern_file::read_all(&args.pattern_files)?);
     let matcher = Matcher {
-        regex: pattern::compile(&args.patterns, options)?,
+        regex: pattern::compile(&patterns, options)?,
         reach: options.reach,
         selection: args.selection(),
         line_limit: args.max_count,
     };
-    let roots = if args.paths.is_empty() { vec![walk::default_root()] } else { args.paths.clone() };
+    let roots = if args.paths.is_empty() { vec![walk::default_root(args)] } else { args.paths.clone() };
     let walkers = walk::walkers(args, &roots)?;
     if args.paths.is_empty() && walk::is_standard_input(&roots[0]) {
         // In a loop such as `while read`, this would silently use up the input of the loop.

@@ -25,8 +25,8 @@ const MAX_THREADS: i64 = 256;
 pub struct Args {
     /// Regular expression to look for (use `--` or `-e` for one that starts with a dash)
     ///
-    /// With `-e`, there is no such argument and all arguments are paths.
-    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "patterns"])]
+    /// With `-e` or `-f`, there is no such argument and all arguments are paths.
+    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "patterns", "pattern_files"])]
     first_argument: Option<OsString>,
 
     /// Files or directories to search, `-` for standard input
@@ -37,13 +37,25 @@ pub struct Args {
     #[arg(short = 'e', long = "regexp", value_name = "PATTERN", allow_hyphen_values = true)]
     pub patterns: Vec<String>,
 
+    /// Read patterns from a file, one per line, `-` for standard input (repeatable)
+    #[arg(short = 'f', long = "file", value_name = "FILE")]
+    pub pattern_files: Vec<PathBuf>,
+
     /// Treat the pattern as literal text instead of a regular expression
     #[arg(short = 'F', long)]
     pub fixed_strings: bool,
 
     /// Match upper and lower case letters alike
-    #[arg(short, long)]
+    #[arg(short, long, overrides_with_all = ["smart_case", "case_sensitive"])]
     pub ignore_case: bool,
+
+    /// Like --ignore-case, unless a pattern contains a capital letter
+    #[arg(short = 'S', long, overrides_with_all = ["ignore_case", "case_sensitive"])]
+    pub smart_case: bool,
+
+    /// Tell upper and lower case letters apart (the default)
+    #[arg(short = 's', long, overrides_with_all = ["ignore_case", "smart_case"])]
+    pub case_sensitive: bool,
 
     /// Match whole words only
     #[arg(short, long)]
@@ -162,7 +174,7 @@ impl Args {
         let Some(argument) = self.first_argument.take() else {
             return Ok(self);
         };
-        if self.patterns.is_empty() {
+        if self.patterns.is_empty() && self.pattern_files.is_empty() {
             let pattern = argument.into_string().map_err(|_| {
                 Self::command().error(ErrorKind::InvalidUtf8, "the pattern is not valid UTF-8")
             })?;
@@ -176,9 +188,19 @@ impl Args {
     pub fn pattern_options(&self) -> Options {
         Options {
             syntax: if self.fixed_strings { Syntax::Literal } else { Syntax::Regex },
-            case_mode: if self.ignore_case { CaseMode::Insensitive } else { CaseMode::Sensitive },
+            case_mode: self.case_mode(),
             boundary: if self.word_regexp { Boundary::WholeWord } else { Boundary::Anywhere },
             reach: if self.multiline { Reach::MultiLine } else { Reach::SingleLine },
+        }
+    }
+
+    fn case_mode(&self) -> CaseMode {
+        if self.ignore_case {
+            CaseMode::Insensitive
+        } else if self.smart_case {
+            CaseMode::Smart
+        } else {
+            CaseMode::Sensitive
         }
     }
 

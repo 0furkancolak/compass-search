@@ -13,6 +13,7 @@ use regex_syntax::hir::{
     Repetition,
 };
 
+mod case;
 #[cfg(test)]
 mod tests;
 
@@ -31,6 +32,8 @@ pub enum CaseMode {
     #[default]
     Sensitive,
     Insensitive,
+    /// Sensitive if a pattern contains a capital letter.
+    Smart,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,6 +87,7 @@ impl std::error::Error for PatternError {}
 
 /// Compiles a regex that matches wherever one of the patterns does.
 pub fn compile(patterns: &[String], options: Options) -> Result<Regex, PatternError> {
+    let options = Options { case_mode: effective_case_mode(patterns, options), ..options };
     let alternatives: Vec<_> =
         patterns.iter().map(|pattern| parse(pattern, options)).collect::<Result<_, _>>()?;
     let hir = with_boundary(Hir::alternation(alternatives), options.boundary);
@@ -93,6 +97,16 @@ pub fn compile(patterns: &[String], options: Options) -> Result<Regex, PatternEr
         Some(_) => PatternError::TooLarge,
         None => PatternError::Unsupported(Box::new(error)),
     })
+}
+
+/// Settles smart case, for which all patterns count together.
+fn effective_case_mode(patterns: &[String], options: Options) -> CaseMode {
+    let has_capital = || patterns.iter().any(|pattern| case::has_capital(pattern, options.syntax));
+    match options.case_mode {
+        CaseMode::Smart if has_capital() => CaseMode::Sensitive,
+        CaseMode::Smart => CaseMode::Insensitive,
+        settled => settled,
+    }
 }
 
 fn parse(pattern: &str, options: Options) -> Result<Hir, PatternError> {

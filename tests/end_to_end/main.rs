@@ -3,6 +3,7 @@
 mod failures;
 mod json;
 mod options;
+mod query;
 mod selection;
 mod standard_input;
 mod support;
