@@ -10,7 +10,7 @@ use clap::{CommandFactory, Parser, ValueEnum};
 use crate::context::Context;
 use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
-use crate::render::{Color, Part};
+use crate::render::{Color, Column, Part};
 use crate::search::Mode;
 use crate::units;
 
@@ -68,7 +68,7 @@ pub struct Args {
     pub invert_match: bool,
 
     /// Let matches span lines
-    #[arg(short = 'U', long, conflicts_with_all = ["invert_match", "only_matching", "max_count", "count", "json"])]
+    #[arg(short = 'U', long, conflicts_with_all = ["invert_match", "only_matching", "max_count", "count", "json", "vimgrep", "replacement", "stats"])]
     pub multiline: bool,
 
     /// Select at most N lines per file
@@ -126,6 +126,33 @@ pub struct Args {
     /// Print only the matching parts, each on its own line
     #[arg(short, long)]
     pub only_matching: bool,
+
+    /// Print the column of the first match, counted in bytes from 1
+    #[arg(long)]
+    pub column: bool,
+
+    /// Print a line with path, line number and column for each match, as editors expect it
+    #[arg(long, group = "output", conflicts_with = "only_matching")]
+    pub vimgrep: bool,
+
+    /// Show this text in place of each match, with $1 or ${name} for capture groups.
+    /// Files are never changed
+    #[arg(
+        short = 'r',
+        long = "replace",
+        value_name = "TEXT",
+        conflicts_with = "json",
+        allow_hyphen_values = true
+    )]
+    pub replacement: Option<String>,
+
+    /// Print totals after the output
+    #[arg(long, conflicts_with_all = ["files", "json"])]
+    pub stats: bool,
+
+    /// Make paths clickable in terminals that support it, when colour is on
+    #[arg(long)]
+    pub hyperlink: bool,
 
     /// Print only the number of matching lines per file
     #[arg(short, long, group = "output")]
@@ -258,7 +285,17 @@ impl Args {
 
     /// Lines selected by `-v` have no matching parts, so they are printed whole.
     pub fn part(&self) -> Part {
-        if self.only_matching && !self.invert_match { Part::MatchesOnly } else { Part::WholeLine }
+        if self.only_matching && !self.invert_match {
+            Part::MatchesOnly
+        } else if self.vimgrep {
+            Part::LinePerMatch
+        } else {
+            Part::WholeLine
+        }
+    }
+
+    pub fn column(&self) -> Column {
+        if self.column || self.vimgrep { Column::Shown } else { Column::Hidden }
     }
 
     pub fn mode(&self) -> Mode {

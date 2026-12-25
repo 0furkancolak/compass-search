@@ -2,6 +2,7 @@
 
 mod failures;
 mod files;
+mod format;
 mod json;
 mod options;
 mod query;

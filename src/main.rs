@@ -3,6 +3,7 @@
 mod cli;
 mod context;
 mod globs;
+mod hyperlink;
 mod json;
 mod lines;
 mod matches;
@@ -13,6 +14,7 @@ mod render;
 mod report;
 mod search;
 mod source;
+mod stats;
 mod stdin;
 mod types;
 mod units;

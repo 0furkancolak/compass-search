@@ -7,14 +7,27 @@ const PLAIN: Style = Style {
     context: Context { before: 0, after: 0 },
     part: Part::WholeLine,
     line_limit: None,
+    column: Column::Hidden,
 };
 
 fn render(pattern: &str, haystack: &[u8], style: Style) -> String {
     let regex = compile(&[pattern.to_owned()], Options::default()).unwrap();
-    let matcher =
-        Matcher { regex, reach: Reach::SingleLine, selection: Selection::Matching, line_limit: None };
+    let matcher = Matcher {
+        regex,
+        reach: Reach::SingleLine,
+        selection: Selection::Matching,
+        line_limit: None,
+        replacement: None,
+    };
     let mut output = Vec::new();
-    Renderer { style, matches: &matcher.search(haystack), path: Path::new("f"), output: &mut output }.lines();
+    Renderer {
+        style,
+        matches: &matcher.search(haystack),
+        path: Path::new("f"),
+        link: None,
+        output: &mut output,
+    }
+    .lines();
     String::from_utf8(output).unwrap()
 }
 

@@ -1,5 +1,6 @@
 //! Finds the selected lines of a file, and the matches on them.
 
+use std::borrow::Cow;
 use std::iter::Peekable;
 use std::ops::Range;
 
@@ -27,6 +28,15 @@ pub struct Matcher {
     pub selection: Selection,
     /// The most lines to select in one file.
     pub line_limit: Option<usize>,
+    /// Shown in place of each match. May refer to capture groups, e.g. `$1` or `${name}`.
+    pub replacement: Option<String>,
+}
+
+/// The text to show for a line, with the matches in it.
+pub struct ShownLine<'a> {
+    pub text: Cow<'a, [u8]>,
+    /// Relative to the start of the text.
+    pub matches: Vec<Range<usize>>,
 }
 
 /// The result of applying a matcher to one file.
@@ -60,6 +70,40 @@ impl<'a> FileMatches<'a> {
             Selection::NotMatching => Box::new(OtherLines::new(self.haystack, matching)),
         };
         Box::new(selected.take(self.matcher.line_limit.unwrap_or(usize::MAX)))
+    }
+
+    pub fn replaces(&self) -> bool {
+        self.matcher.replacement.is_some()
+    }
+
+    /// A selected line with its matches, which are replaced if the user asks for it.
+    pub fn shown_line(&self, line: &Line) -> ShownLine<'a> {
+        if let Some(replacement) = &self.matcher.replacement {
+            return self.replaced_line(line, replacement);
+        }
+        let start = line.range.start;
+        let relative = |found: Range<usize>| found.start - start..found.end - start;
+        ShownLine {
+            text: Cow::Borrowed(&self.haystack[line.range.clone()]),
+            matches: self.on_line(line).into_iter().map(relative).collect(),
+        }
+    }
+
+    fn replaced_line(&self, line: &Line, replacement: &str) -> ShownLine<'a> {
+        let mut text = Vec::with_capacity(line.range.len());
+        let mut matches = Vec::new();
+        let mut copied = line.range.start;
+        let input = Input::new(self.haystack).range(line.range.clone());
+        for captures in self.matcher.regex.captures_iter(input) {
+            let Some(found) = captures.get_match() else { continue };
+            text.extend_from_slice(&self.haystack[copied..found.start()]);
+            let start = text.len();
+            captures.interpolate_bytes_into(self.haystack, replacement.as_bytes(), &mut text);
+            matches.push(start..text.len());
+            copied = found.end();
+        }
+        text.extend_from_slice(&self.haystack[copied..line.range.end]);
+        ShownLine { text: Cow::Owned(text), matches }
     }
 
     /// The matches on a line. A match that spans lines is cut to the part on this one.

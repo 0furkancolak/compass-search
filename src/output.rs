@@ -35,6 +35,13 @@ impl<W: Write> Output<W> {
         state.writer.write_all(text)?;
         state.writer.flush()
     }
+
+    /// Writes text that belongs to no file, after all files.
+    pub fn write_end(&self, text: &[u8]) -> io::Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.writer.write_all(text)?;
+        state.writer.flush()
+    }
 }
 
 pub fn stdout_destination() -> Destination {

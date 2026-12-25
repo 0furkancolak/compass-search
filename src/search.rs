@@ -5,18 +5,21 @@ use std::io::{self, Stdout};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 
 use ignore::{DirEntry, WalkState};
 
 use crate::cli::Args;
+use crate::hyperlink::Hyperlink;
 use crate::json;
 use crate::matches::{FileMatches, Matcher};
 use crate::output::{self, Output};
 use crate::pattern;
 use crate::pattern_file;
-use crate::render::{GROUP_SEPARATOR, Renderer, Style};
+use crate::render::{Color, GROUP_SEPARATOR, Renderer, Style};
 use crate::report;
 use crate::source::{self, ReadError};
+use crate::stats::Stats;
 use crate::walk;
 
 /// What to print about a file.
@@ -53,6 +56,7 @@ impl Outcome {
 const STANDARD_INPUT_NAME: &str = "<stdin>";
 
 pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
+    let started = Instant::now();
     let options = args.pattern_options();
     let mut patterns = args.patterns.clone();
     patterns.extend(pattern_file::read_all(&args.pattern_files)?);
@@ -61,6 +65,7 @@ pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
         reach: options.reach,
         selection: args.selection(),
         line_limit: args.max_count,
+        replacement: args.replacement.clone(),
     };
     let roots = if args.paths.is_empty() { vec![walk::default_root(args)] } else { args.paths.clone() };
     let walkers = walk::walkers(args, &roots)?;
@@ -80,6 +85,9 @@ pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
             break;
         }
     }
+    if args.stats && !search.output_closed.load(Ordering::Relaxed) {
+        search.write_with(|output| output.write_end(search.stats.summary(started.elapsed()).as_bytes()));
+    }
     Ok(search.outcome())
 }
 
@@ -89,6 +97,7 @@ struct Search<'a> {
     mode: Mode,
     style: Style,
     output: Output<Stdout>,
+    stats: Stats,
     has_matched: AtomicBool,
     has_failed: AtomicBool,
     /// Set when standard output accepts no more text, so searching on is pointless.
@@ -108,9 +117,11 @@ impl<'a> Search<'a> {
                 color: args.color(destination),
                 context,
                 part: args.part(),
+                column: args.column(),
                 line_limit: args.line_limit(destination),
             },
             output: Output::new(io::stdout(), if has_groups { GROUP_SEPARATOR } else { b"" }),
+            stats: Stats::default(),
             has_matched: AtomicBool::new(false),
             has_failed: AtomicBool::new(false),
             output_closed: AtomicBool::new(false),
@@ -131,15 +142,26 @@ impl<'a> Search<'a> {
     /// Prints what was found in one file. `text` is a buffer to be reused.
     fn print(&self, matches: &FileMatches<'_>, path: &Path, text: &mut Vec<u8>) -> WalkState {
         text.clear();
-        let renderer = Renderer { style: self.style, matches, path, output: text };
+        if self.args.stats {
+            self.stats.add_file(matches);
+        }
+        let renderer = Renderer { style: self.style, matches, path, link: self.link(path), output: text };
         if render_file(renderer, self.mode) {
             self.has_matched.store(true, Ordering::Relaxed);
         }
         if text.is_empty() { WalkState::Continue } else { self.write(text) }
     }
 
+    fn link(&self, path: &Path) -> Option<Hyperlink> {
+        if self.args.hyperlink && self.style.color == Color::On { Hyperlink::to_file(path) } else { None }
+    }
+
     fn write(&self, text: &[u8]) -> WalkState {
-        let Err(error) = self.output.write_file(text) else {
+        self.write_with(|output| output.write_file(text))
+    }
+
+    fn write_with(&self, write: impl FnOnce(&Output<Stdout>) -> io::Result<()>) -> WalkState {
+        let Err(error) = write(&self.output) else {
             return WalkState::Continue;
         };
         self.output_closed.store(true, Ordering::Relaxed);

@@ -3,7 +3,7 @@ use crate::pattern::{self, Options};
 
 fn matcher(pattern: &str, reach: Reach, selection: Selection) -> Matcher {
     let regex = pattern::compile(&[pattern.to_owned()], Options { reach, ..Options::default() }).unwrap();
-    Matcher { regex, reach, selection, line_limit: None }
+    Matcher { regex, reach, selection, line_limit: None, replacement: None }
 }
 
 fn numbers(matcher: &Matcher, haystack: &str) -> Vec<usize> {
