@@ -16,6 +16,8 @@ pub const GROUP_SEPARATOR: &[u8] = b"--\n";
 
 const MATCH_SEPARATOR: u8 = b':';
 const CONTEXT_SEPARATOR: u8 = b'-';
+/// The same as in `git grep --show-function`.
+const HEADING_SEPARATOR: u8 = b'=';
 
 const PATH_STYLE: &[u8] = b"\x1b[35m";
 const NUMBER_STYLE: &[u8] = b"\x1b[32m";
@@ -68,7 +70,8 @@ impl Renderer<'_> {
     pub fn lines(&mut self, context: &mut ContextVisitor) -> usize {
         context.visit(self.matches, &mut |event| match event {
             Event::Gap => self.output.extend_from_slice(GROUP_SEPARATOR),
-            Event::Line(line, LineKind::Context) => self.context_line(line),
+            Event::Line(line, LineKind::Context) => self.unselected_line(line, CONTEXT_SEPARATOR),
+            Event::Line(line, LineKind::Heading) => self.unselected_line(line, HEADING_SEPARATOR),
             Event::Line(line, LineKind::Selected) => match self.style.part {
                 Part::WholeLine => self.selected_line(line),
                 Part::LinePerMatch => self.line_per_match(line),
@@ -77,9 +80,9 @@ impl Renderer<'_> {
         })
     }
 
-    fn context_line(&mut self, line: &Line) {
+    fn unselected_line(&mut self, line: &Line, separator: u8) {
         let text = &self.matches.block.haystack[line.range.clone()];
-        self.location(line, CONTEXT_SEPARATOR, None);
+        self.location(line, separator, None);
         self.text(text, &[], 0);
     }
 

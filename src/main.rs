@@ -4,6 +4,7 @@ mod cli;
 mod context;
 mod file_search;
 mod globs;
+mod headings;
 mod hyperlink;
 mod json;
 mod lines;

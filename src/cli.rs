@@ -7,7 +7,7 @@ use std::time::Duration;
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, ValueEnum};
 
-use crate::context::Context;
+use crate::context::{Context, HeadingContext};
 use crate::file_search::Mode;
 use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
@@ -87,6 +87,11 @@ pub struct Args {
     /// Show N lines before and after each match
     #[arg(short = 'C', long, value_name = "N", default_value_t = 0)]
     pub context: usize,
+
+    /// Also show the lines that contain the match according to the indentation, such as the start
+    /// of its function
+    #[arg(long, conflicts_with = "json")]
+    pub heading_context: bool,
 
     /// Search only files of this type, e.g. rust, py, js (repeatable)
     #[arg(short = 't', long = "type", value_name = "TYPE")]
@@ -325,7 +330,7 @@ impl Args {
 
     /// Whether the search can start before the whole text is there.
     pub fn can_stream(&self) -> bool {
-        !self.multiline && !self.search_zip
+        !self.multiline && !self.search_zip && !self.heading_context
     }
 
     pub fn order(&self) -> Order {
@@ -341,6 +346,10 @@ impl Args {
             before: self.before_context.unwrap_or(self.context),
             after: self.after_context.unwrap_or(self.context),
         }
+    }
+
+    pub fn headings(&self) -> HeadingContext {
+        if self.heading_context { HeadingContext::Shown } else { HeadingContext::Hidden }
     }
 
     pub fn color(&self, destination: Destination) -> Color {

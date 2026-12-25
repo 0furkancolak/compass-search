@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::context::ContextVisitor;
+use crate::context::{ContextVisitor, HeadingContext};
 use crate::hyperlink::Hyperlink;
 use crate::json;
 use crate::matches::{Block, Matcher};
@@ -30,6 +30,7 @@ pub struct Format<'a> {
     pub mode: Mode,
     pub style: Style,
     pub links: bool,
+    pub headings: HeadingContext,
     /// Where to add the totals, if they are wanted.
     pub stats: Option<&'a Stats>,
 }
@@ -52,7 +53,7 @@ impl<'a> FileSearch<'a> {
             format,
             path,
             link: if wants_link { Hyperlink::to_file(path) } else { None },
-            context: ContextVisitor::new(format.style.context),
+            context: ContextVisitor::new(format.style.context, format.headings),
             selected_count: 0,
         }
     }

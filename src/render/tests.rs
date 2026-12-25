@@ -1,4 +1,5 @@
 use super::*;
+use crate::context::HeadingContext;
 use crate::matches::{Block, Matcher, Selection};
 use crate::pattern::{Options, Reach, compile};
 
@@ -27,7 +28,7 @@ fn render(pattern: &str, haystack: &[u8], style: Style) -> String {
         link: None,
         output: &mut output,
     }
-    .lines(&mut ContextVisitor::new(style.context));
+    .lines(&mut ContextVisitor::new(style.context, HeadingContext::Hidden));
     String::from_utf8(output).unwrap()
 }
 

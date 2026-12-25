@@ -20,7 +20,7 @@ fn format(mode: Mode, before: usize, after: usize) -> Format<'static> {
         column: Column::Hidden,
         line_limit: None,
     };
-    Format { mode, style, links: false, stats: None }
+    Format { mode, style, links: false, headings: HeadingContext::Hidden, stats: None }
 }
 
 fn search_whole(matcher: &Matcher, format: Format<'_>) -> String {

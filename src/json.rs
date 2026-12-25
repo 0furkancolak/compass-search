@@ -47,7 +47,7 @@ fn path_value(path: &Path) -> String {
 fn line_message(matches: &Matches<'_>, line: &Line, kind: LineKind, path: &str) -> String {
     let kind = match kind {
         LineKind::Selected => "match",
-        LineKind::Context => "context",
+        LineKind::Context | LineKind::Heading => "context",
     };
     let start = line.range.start;
     let end_with_line_break = (line.range.end + 1).min(matches.block.haystack.len());

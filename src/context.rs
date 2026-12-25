@@ -1,5 +1,6 @@
 //! Adds the lines around the selected ones.
 
+use crate::headings::Headings;
 use crate::lines::Line;
 use crate::matches::Matches;
 
@@ -20,6 +21,8 @@ impl Context {
 pub enum LineKind {
     Selected,
     Context,
+    /// Contains the selected line according to the indentation.
+    Heading,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,22 +32,30 @@ pub enum Event<'l> {
     Gap,
 }
 
+/// Whether to report the lines that contain a selected one, such as the start of its function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeadingContext {
+    Shown,
+    Hidden,
+}
+
 /// Reports the selected lines of a text together with their context, in order and each line at
-/// most once. The text may come in several blocks.
-#[derive(Debug)]
+/// most once. The text may come in several blocks, unless headings are wanted.
 pub struct ContextVisitor {
     context: Context,
     /// Number of the last line reported, zero before the first one.
     last_reported: usize,
     /// How many lines of context after the last selected line are still to be reported.
     pending_after: usize,
+    headings: HeadingContext,
+    open_headings: Headings,
 }
 
 type Report<'r> = &'r mut dyn FnMut(Event<'_>);
 
 impl ContextVisitor {
-    pub fn new(context: Context) -> Self {
-        Self { context, last_reported: 0, pending_after: 0 }
+    pub fn new(context: Context, headings: HeadingContext) -> Self {
+        Self { context, last_reported: 0, pending_after: 0, headings, open_headings: Headings::default() }
     }
 
     pub fn is_context_pending(&self) -> bool {
@@ -59,6 +70,7 @@ impl ContextVisitor {
             next = next.and_then(|line| line.next(haystack));
         }
 
+        self.open_headings = Headings::new(matches.block.first_line());
         let mut selected_count = 0;
         for selected in matches.lines() {
             self.report_after(haystack, next, selected.range.start, report);
@@ -90,8 +102,13 @@ impl ContextVisitor {
                 _ => break,
             }
         }
-        if self.context.is_enabled() && self.last_reported > 0 && first.number > self.last_reported + 1 {
+        let headings = self.unreported_headings(haystack, selected, first.number);
+        let first_number = headings.first().map_or(first.number, |heading| heading.number);
+        if self.context.is_enabled() && self.last_reported > 0 && first_number > self.last_reported + 1 {
             report(Event::Gap);
+        }
+        for heading in &headings {
+            self.report_line(heading, LineKind::Heading, report);
         }
         while first.number < selected.number {
             self.report_line(&first, LineKind::Context, report);
@@ -100,6 +117,15 @@ impl ContextVisitor {
                 None => break,
             }
         }
+    }
+
+    /// The headings of `selected` that come before the line `limit` and have not been reported.
+    fn unreported_headings(&mut self, haystack: &[u8], selected: &Line, limit: usize) -> Vec<Line> {
+        if self.headings == HeadingContext::Hidden {
+            return Vec::new();
+        }
+        let is_new = |line: &&Line| line.number > self.last_reported && line.number < limit;
+        self.open_headings.around(haystack, selected).filter(is_new).cloned().collect()
     }
 
     fn report_line(&mut self, line: &Line, kind: LineKind, report: Report<'_>) {

@@ -136,6 +136,7 @@ impl<'a> Search<'a> {
             mode: self.mode,
             style: self.style,
             links: self.args.hyperlink,
+            headings: self.args.headings(),
             stats: self.args.stats.then_some(&self.stats),
         }
     }

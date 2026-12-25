@@ -83,3 +83,21 @@ fn paths_become_links_when_colour_is_on() {
     assert!(linked.ends_with("\x1b]8;;\x1b\\\n"), "{linked:?}");
     assert_eq!(workspace.search(&["--hyperlink", "-l", "x"]).text(), "a b%ş\n");
 }
+
+#[test]
+fn heading_context_shows_where_a_match_is() {
+    let code = "class A:\n    def f():\n        a\n        x1\n        b\n        x2\n    def g():\n        x3\n\nx4\n";
+    let workspace = Workspace::new(&[("a.py", code)]);
+    let result = workspace.search(&["--heading-context", "x", "a.py"]);
+    let expected = "a.py=1=class A:\na.py=2=    def f():\na.py:4:        x1\na.py:6:        x2\n\
+                    a.py=7=    def g():\na.py:8:        x3\na.py:10:x4\n";
+    assert_eq!(result.text(), expected);
+
+    let result = workspace.search(&["--heading-context", "-B1", "x[13]", "a.py"]);
+    let expected = "a.py=1=class A:\na.py=2=    def f():\na.py-3-        a\na.py:4:        x1\n--\n\
+                    a.py-7-    def g():\na.py:8:        x3\n";
+    assert_eq!(result.text(), expected);
+
+    let from_input = workspace.search_input(&["--heading-context", "x1", "-"], code.as_bytes());
+    assert_eq!(from_input.text(), "<stdin>=1=class A:\n<stdin>=2=    def f():\n<stdin>:4:        x1\n");
+}
