@@ -12,6 +12,7 @@ use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
 use crate::render::{Color, Column, Part};
 use crate::search::Mode;
+use crate::source::Compressed;
 use crate::units;
 
 #[cfg(test)]
@@ -182,6 +183,10 @@ pub struct Args {
     #[arg(long, value_name = "KEY", value_enum, overrides_with = "sort")]
     sortr: Option<SortKey>,
 
+    /// Also search in files compressed with gzip or Zstandard
+    #[arg(short = 'z', long)]
+    pub search_zip: bool,
+
     /// Also search files that .gitignore and similar files exclude
     #[arg(long)]
     pub no_ignore: bool,
@@ -312,6 +317,10 @@ impl Args {
         } else {
             Mode::Lines
         }
+    }
+
+    pub fn compressed(&self) -> Compressed {
+        if self.search_zip { Compressed::Unpack } else { Compressed::LeaveAsIs }
     }
 
     pub fn order(&self) -> Order {

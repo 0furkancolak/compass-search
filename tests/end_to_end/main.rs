@@ -1,5 +1,6 @@
 //! Runs the compiled program and checks its output and exit code.
 
+mod encoding;
 mod failures;
 mod files;
 mod format;

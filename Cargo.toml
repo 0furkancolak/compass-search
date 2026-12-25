@@ -7,10 +7,12 @@ description = "Searches files in parallel, respecting .gitignore"
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
+flate2 = "1.1.11"
 ignore = "0.4.35"
 memchr = "2.8.4"
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
+ruzstd = "0.9.1"
 
 [dev-dependencies]
 tempfile = "3.27.0"

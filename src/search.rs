@@ -215,7 +215,12 @@ impl Worker<'_> {
     fn search_standard_input(&mut self) -> WalkState {
         const UNKNOWN_SIZE: u64 = 0;
         let name = Path::new(STANDARD_INPUT_NAME);
-        match source::read_text_from(io::stdin().lock(), UNKNOWN_SIZE, &mut self.buffer) {
+        match source::read_text_from(
+            io::stdin().lock(),
+            UNKNOWN_SIZE,
+            self.search.args.compressed(),
+            &mut self.buffer,
+        ) {
             Ok(Some(haystack)) => {
                 let matches = self.matcher.search(haystack);
                 self.search.print(&matches, name, &mut self.text)
@@ -234,7 +239,7 @@ impl Worker<'_> {
     }
 
     fn search_file(&mut self, entry: &DirEntry) -> WalkState {
-        match source::read_text(entry.path(), &mut self.buffer) {
+        match source::read_text(entry.path(), self.search.args.compressed(), &mut self.buffer) {
             Ok(Some(haystack)) => {
                 let matches = self.matcher.search(haystack);
                 let path = walk::display_path(self.search.args, entry.path());

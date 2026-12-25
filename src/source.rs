@@ -1,14 +1,20 @@
-//! Reads files into memory, leaving out binary and oversized ones.
+//! Reads files into memory, leaving out binary and oversized ones, and turns them into UTF-8.
 
 use std::fmt;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
+use std::mem;
 use std::path::Path;
 
 use memchr::memchr;
 
+use compression::Format;
+use utf16::Utf16;
+
+mod compression;
 #[cfg(test)]
 mod tests;
+mod utf16;
 
 /// Each thread holds one file in memory, so this bounds the memory use.
 pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
@@ -39,11 +45,23 @@ impl fmt::Display for ReadError {
     }
 }
 
+/// What to do with compressed data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compressed {
+    Unpack,
+    /// Compressed data usually contains NUL bytes, so it counts as binary.
+    LeaveAsIs,
+}
+
 /// Reads a file, see [`read_text_from`].
-pub fn read_text<'a>(path: &Path, buffer: &'a mut Vec<u8>) -> Result<Option<&'a [u8]>, ReadError> {
+pub fn read_text<'a>(
+    path: &Path,
+    compressed: Compressed,
+    buffer: &'a mut Vec<u8>,
+) -> Result<Option<&'a [u8]>, ReadError> {
     let file = File::open(path)?;
     let size = file.metadata()?.len();
-    read_text_from(file, size, buffer)
+    read_text_from(file, size, compressed, buffer)
 }
 
 /// Reads everything into `buffer`, which is reused between files to avoid allocations.
@@ -52,18 +70,28 @@ pub fn read_text<'a>(path: &Path, buffer: &'a mut Vec<u8>) -> Result<Option<&'a 
 pub fn read_text_from(
     mut reader: impl Read,
     expected_size: u64,
+    compressed: Compressed,
     buffer: &mut Vec<u8>,
 ) -> Result<Option<&[u8]>, ReadError> {
     buffer.clear();
     let probed = reader.by_ref().take(PROBE_BYTES).read_to_end(buffer)?;
+    let format = if compressed == Compressed::Unpack { Format::detect(buffer) } else { None };
+    if let Some(format) = format {
+        let start = mem::take(buffer);
+        let packed = BufReader::new(start.chain(reader));
+        format.unpack(packed, MAX_FILE_BYTES, buffer)?;
+        check_size(buffer)?;
+    } else if is_binary(buffer) && Utf16::detect(buffer).is_none() {
+        return Ok(None);
+    } else if probed as u64 == PROBE_BYTES {
+        read_rest(reader, expected_size, buffer)?;
+    }
+
+    if let Some(encoding) = Utf16::detect(buffer) {
+        *buffer = encoding.decode(buffer).into_bytes();
+    }
     if is_binary(buffer) {
         return Ok(None);
-    }
-    if probed as u64 == PROBE_BYTES {
-        read_rest(reader, expected_size, buffer)?;
-        if is_binary(&buffer[probed..]) {
-            return Ok(None);
-        }
     }
     Ok(Some(buffer.strip_prefix(UTF8_BOM).unwrap_or(buffer)))
 }
@@ -75,6 +103,10 @@ fn read_rest(reader: impl Read, expected_size: u64, buffer: &mut Vec<u8>) -> Res
     buffer.reserve(expected_size as usize);
     let allowed = MAX_FILE_BYTES - buffer.len() as u64;
     reader.take(allowed + 1).read_to_end(buffer)?;
+    check_size(buffer)
+}
+
+fn check_size(buffer: &[u8]) -> Result<(), ReadError> {
     if buffer.len() as u64 > MAX_FILE_BYTES { Err(ReadError::TooLarge) } else { Ok(()) }
 }
 

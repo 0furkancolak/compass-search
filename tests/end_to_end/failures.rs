@@ -68,10 +68,10 @@ fn binary_files_are_skipped() {
 #[test]
 fn invalid_utf8_is_searched_and_printed_unchanged() {
     let workspace = Workspace::new(&[]);
-    workspace.write("a", b"\xff\xfe needle \xc3\n\xf0needle\n");
+    workspace.write("a", b"\xff\xfd needle \xc3\n\xf0needle\n");
     let result = workspace.search(&["needle"]);
     assert_eq!(result.code, Some(0));
-    assert_eq!(result.stdout, b"a:1:\xff\xfe needle \xc3\na:2:\xf0needle\n");
+    assert_eq!(result.stdout, b"a:1:\xff\xfd needle \xc3\na:2:\xf0needle\n");
 }
 
 #[test]
