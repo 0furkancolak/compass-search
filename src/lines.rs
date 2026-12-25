@@ -51,8 +51,10 @@ pub struct MatchingLines<'a> {
 }
 
 impl<'a> MatchingLines<'a> {
-    pub fn new(regex: &'a Regex, haystack: &'a [u8]) -> Self {
-        Self { regex, haystack, position: 0, number: 1 }
+    /// `first` is the line to start with, or `None` if there is nothing to search.
+    pub fn starting_at(regex: &'a Regex, haystack: &'a [u8], first: Option<Line>) -> Self {
+        let (position, number) = first.map_or((haystack.len(), 0), |line| (line.range.start, line.number));
+        Self { regex, haystack, position, number }
     }
 }
 

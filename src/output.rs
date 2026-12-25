@@ -36,8 +36,8 @@ impl<W: Write> Output<W> {
         state.writer.flush()
     }
 
-    /// Writes text that belongs to no file, after all files.
-    pub fn write_end(&self, text: &[u8]) -> io::Result<()> {
+    /// Writes text without a separator: more about the same file, or something about all files.
+    pub fn write_more(&self, text: &[u8]) -> io::Result<()> {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.writer.write_all(text)?;
         state.writer.flush()

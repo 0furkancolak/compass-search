@@ -1,8 +1,8 @@
 //! Runs the search on all threads and collects the outcome.
 
 use std::error::Error;
-use std::io::{self, Stdout};
-use std::path::Path;
+use std::io::{self, Read, Stdout};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -10,29 +10,17 @@ use std::time::Instant;
 use ignore::{DirEntry, WalkState};
 
 use crate::cli::Args;
-use crate::hyperlink::Hyperlink;
-use crate::json;
-use crate::matches::{FileMatches, Matcher};
+use crate::file_search::{FileSearch, Format, Mode};
+use crate::matches::{Block, Matcher};
 use crate::output::{self, Output};
 use crate::pattern;
 use crate::pattern_file;
-use crate::render::{Color, GROUP_SEPARATOR, Renderer, Style};
+use crate::render::{GROUP_SEPARATOR, Style};
 use crate::report;
 use crate::source::{self, ReadError};
 use crate::stats::Stats;
+use crate::stream::{self, End, Flow};
 use crate::walk;
-
-/// What to print about a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Lines,
-    Count,
-    FileNames,
-    FileNamesWithoutMatch,
-    /// The files are not even opened.
-    AllFileNames,
-    Json,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -74,7 +62,7 @@ pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
         report::error(&"searching standard input (name a path to search files, or - to hide this note)");
     }
 
-    let search = Search::new(args);
+    let search = Search::new(args, &roots);
     for walker in walkers {
         walker.run(|| {
             let mut worker =
@@ -86,7 +74,7 @@ pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
         }
     }
     if args.stats && !search.output_closed.load(Ordering::Relaxed) {
-        search.write_with(|output| output.write_end(search.stats.summary(started.elapsed()).as_bytes()));
+        search.write_with(|output| output.write_more(search.stats.summary(started.elapsed()).as_bytes()));
     }
     Ok(search.outcome())
 }
@@ -96,6 +84,9 @@ struct Search<'a> {
     args: &'a Args,
     mode: Mode,
     style: Style,
+    /// Whether standard input is all there is to search, so that its output can be written bit by
+    /// bit without being mixed with that of other files.
+    is_input_only: bool,
     output: Output<Stdout>,
     stats: Stats,
     has_matched: AtomicBool,
@@ -105,7 +96,7 @@ struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    fn new(args: &'a Args) -> Self {
+    fn new(args: &'a Args, roots: &[PathBuf]) -> Self {
         let destination = output::stdout_destination();
         let context = args.context();
         let mode = args.mode();
@@ -120,6 +111,7 @@ impl<'a> Search<'a> {
                 column: args.column(),
                 line_limit: args.line_limit(destination),
             },
+            is_input_only: matches!(roots, [root] if walk::is_standard_input(root)),
             output: Output::new(io::stdout(), if has_groups { GROUP_SEPARATOR } else { b"" }),
             stats: Stats::default(),
             has_matched: AtomicBool::new(false),
@@ -139,25 +131,19 @@ impl<'a> Search<'a> {
         WalkState::Continue
     }
 
-    /// Prints what was found in one file. `text` is a buffer to be reused.
-    fn print(&self, matches: &FileMatches<'_>, path: &Path, text: &mut Vec<u8>) -> WalkState {
-        text.clear();
-        if self.args.stats {
-            self.stats.add_file(matches);
+    fn format(&self) -> Format<'_> {
+        Format {
+            mode: self.mode,
+            style: self.style,
+            links: self.args.hyperlink,
+            stats: self.args.stats.then_some(&self.stats),
         }
-        let renderer = Renderer { style: self.style, matches, path, link: self.link(path), output: text };
-        if render_file(renderer, self.mode) {
+    }
+
+    fn finish(&self, file: FileSearch<'_>, output: &mut Vec<u8>) {
+        if file.finish(output) {
             self.has_matched.store(true, Ordering::Relaxed);
         }
-        if text.is_empty() { WalkState::Continue } else { self.write(text) }
-    }
-
-    fn link(&self, path: &Path) -> Option<Hyperlink> {
-        if self.args.hyperlink && self.style.color == Color::On { Hyperlink::to_file(path) } else { None }
-    }
-
-    fn write(&self, text: &[u8]) -> WalkState {
-        self.write_with(|output| output.write_file(text))
     }
 
     fn write_with(&self, write: impl FnOnce(&Output<Stdout>) -> io::Result<()>) -> WalkState {
@@ -213,19 +199,16 @@ impl Worker<'_> {
     }
 
     fn search_standard_input(&mut self) -> WalkState {
-        const UNKNOWN_SIZE: u64 = 0;
         let name = Path::new(STANDARD_INPUT_NAME);
-        match source::read_text_from(
-            io::stdin().lock(),
-            UNKNOWN_SIZE,
-            self.search.args.compressed(),
-            &mut self.buffer,
-        ) {
-            Ok(Some(haystack)) => {
-                let matches = self.matcher.search(haystack);
-                self.search.print(&matches, name, &mut self.text)
-            }
-            Ok(None) => {
+        let mut input = io::stdin().lock();
+        let result = if self.search.is_input_only && self.search.args.can_stream() {
+            self.search_stream(&mut input, name)
+        } else {
+            self.search_whole_input(input, name)
+        };
+        match result {
+            Ok(End::Complete) => WalkState::Continue,
+            Ok(End::Binary) => {
                 report::error(&format!("{STANDARD_INPUT_NAME}: binary data, skipped"));
                 WalkState::Continue
             }
@@ -233,17 +216,58 @@ impl Worker<'_> {
         }
     }
 
+    /// Searches lines as they arrive and prints the results at once.
+    fn search_stream(&mut self, input: &mut impl Read, name: &Path) -> Result<End, ReadError> {
+        let mut start = Vec::new();
+        let is_utf8 = loop {
+            let is_at_end = stream::read_chunk(input, &mut start)? == 0;
+            match source::is_utf8(&start) {
+                Some(is_utf8) => break is_utf8,
+                None if is_at_end => break true,
+                None => {}
+            }
+        };
+        if !is_utf8 {
+            return self.search_whole_input(start.chain(input), name);
+        }
+
+        let search = self.search;
+        let text = &mut self.text;
+        let start = source::without_mark(&start).to_vec();
+        let mut file = FileSearch::new(&self.matcher, search.format(), name);
+        let end = stream::for_each_block(input, start, search.style.context.before, |block| {
+            text.clear();
+            file.add_block(block, text);
+            let is_closed = search.write_with(|output| output.write_more(text)) == WalkState::Quit;
+            if is_closed || file.is_finished() { Flow::Stop } else { Flow::Continue }
+        });
+        text.clear();
+        search.finish(file, text);
+        search.write_with(|output| output.write_more(text));
+        end
+    }
+
+    fn search_whole_input(&mut self, input: impl Read, name: &Path) -> Result<End, ReadError> {
+        const UNKNOWN_SIZE: u64 = 0;
+        let compressed = self.search.args.compressed();
+        let text = source::read_text_from(input, UNKNOWN_SIZE, compressed, &mut self.buffer)?;
+        let Some(haystack) = text else {
+            return Ok(End::Binary);
+        };
+        print_whole(self.search, &self.matcher, name, haystack, &mut self.text);
+        Ok(End::Complete)
+    }
+
     fn list_file(&mut self, entry: &DirEntry) -> WalkState {
         let path = walk::display_path(self.search.args, entry.path());
-        self.search.print(&self.matcher.search(b""), path, &mut self.text)
+        print_whole(self.search, &self.matcher, path, b"", &mut self.text)
     }
 
     fn search_file(&mut self, entry: &DirEntry) -> WalkState {
         match source::read_text(entry.path(), self.search.args.compressed(), &mut self.buffer) {
             Ok(Some(haystack)) => {
-                let matches = self.matcher.search(haystack);
                 let path = walk::display_path(self.search.args, entry.path());
-                self.search.print(&matches, path, &mut self.text)
+                print_whole(self.search, &self.matcher, path, haystack, &mut self.text)
             }
             Ok(None) => WalkState::Continue,
             Err(error) => self.search.skip(entry.path(), &error),
@@ -251,32 +275,20 @@ impl Worker<'_> {
     }
 }
 
-/// Appends the output about one file. Returns whether any line was selected, which is not the same
-/// as having output: an empty match has no matching part to print.
-fn render_file(mut renderer: Renderer<'_>, mode: Mode) -> bool {
-    match mode {
-        Mode::Lines => renderer.lines(),
-        Mode::Json => {
-            json::write_file(renderer.matches, renderer.style.context, renderer.path, renderer.output)
-        }
-        Mode::Count => {
-            let count = renderer.matches.lines().count();
-            if count > 0 {
-                renderer.count(count);
-            }
-            count > 0
-        }
-        Mode::FileNames | Mode::FileNamesWithoutMatch | Mode::AllFileNames => {
-            let has_match = || renderer.matches.lines().next().is_some();
-            let is_wanted = match mode {
-                Mode::FileNames => has_match(),
-                Mode::FileNamesWithoutMatch => !has_match(),
-                _ => true,
-            };
-            if is_wanted {
-                renderer.file_name();
-            }
-            is_wanted
-        }
+/// Searches a whole text and prints the results in one piece. `output` is a buffer to be reused.
+fn print_whole(
+    search: &Search<'_>,
+    matcher: &Matcher,
+    path: &Path,
+    haystack: &[u8],
+    output: &mut Vec<u8>,
+) -> WalkState {
+    output.clear();
+    let mut file = FileSearch::new(matcher, search.format(), path);
+    file.add_block(Block::whole(haystack), output);
+    search.finish(file, output);
+    if output.is_empty() {
+        return WalkState::Continue;
     }
+    search.write_with(|stdout| stdout.write_file(output))
 }

@@ -93,7 +93,21 @@ pub fn read_text_from(
     if is_binary(buffer) {
         return Ok(None);
     }
-    Ok(Some(buffer.strip_prefix(UTF8_BOM).unwrap_or(buffer)))
+    Ok(Some(without_mark(buffer)))
+}
+
+/// Whether text that starts like this can be searched while it arrives. UTF-16 cannot, because it
+/// has to be converted first. Returns `None` if more bytes are needed to tell.
+pub fn is_utf8(start: &[u8]) -> Option<bool> {
+    let is_undecided = |mark: &[u8]| mark.len() > start.len() && mark.starts_with(start);
+    if [UTF8_BOM, utf16::LITTLE_ENDIAN_MARK, utf16::BIG_ENDIAN_MARK].into_iter().any(is_undecided) {
+        return None;
+    }
+    Some(Utf16::detect(start).is_none())
+}
+
+pub fn without_mark(text: &[u8]) -> &[u8] {
+    text.strip_prefix(UTF8_BOM).unwrap_or(text)
 }
 
 fn read_rest(reader: impl Read, expected_size: u64, buffer: &mut Vec<u8>) -> Result<(), ReadError> {

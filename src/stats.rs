@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use crate::matches::FileMatches;
+use crate::matches::Matches;
 
 #[derive(Debug, Default)]
 pub struct Stats {
@@ -15,19 +15,21 @@ pub struct Stats {
 }
 
 impl Stats {
-    pub fn add_file(&self, matches: &FileMatches<'_>) {
+    pub fn add_block(&self, matches: &Matches<'_>) {
         let mut line_count = 0;
         let mut match_count = 0;
         for line in matches.lines() {
             line_count += 1;
             match_count += matches.on_line(&line).len() as u64;
         }
-        let add = |total: &AtomicU64, count: u64| total.fetch_add(count, Ordering::Relaxed);
         add(&self.matches, match_count);
         add(&self.matched_lines, line_count);
-        add(&self.files_with_matches, u64::from(line_count > 0));
+        add(&self.bytes_searched, (matches.block.haystack.len() - matches.block.searched) as u64);
+    }
+
+    pub fn add_file(&self, has_match: bool) {
+        add(&self.files_with_matches, u64::from(has_match));
         add(&self.files_searched, 1);
-        add(&self.bytes_searched, matches.haystack.len() as u64);
     }
 
     pub fn summary(&self, elapsed: Duration) -> String {
@@ -43,4 +45,8 @@ impl Stats {
             elapsed.as_secs_f64(),
         )
     }
+}
+
+fn add(total: &AtomicU64, count: u64) {
+    total.fetch_add(count, Ordering::Relaxed);
 }

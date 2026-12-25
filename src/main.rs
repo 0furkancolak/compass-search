@@ -2,6 +2,7 @@
 
 mod cli;
 mod context;
+mod file_search;
 mod globs;
 mod hyperlink;
 mod json;
@@ -16,6 +17,7 @@ mod search;
 mod source;
 mod stats;
 mod stdin;
+mod stream;
 mod types;
 mod units;
 mod walk;

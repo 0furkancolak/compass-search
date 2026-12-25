@@ -1,7 +1,11 @@
 //! Searching text that is piped in.
 
 use std::fs::File;
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use crate::support::{Workspace, wait_for_exit};
 
@@ -62,4 +66,58 @@ fn binary_input_is_reported() {
     let result = Workspace::new(&[]).search_input(&["x", "-"], b"x\0");
     assert_eq!((result.code, result.text()), (Some(1), String::new()));
     assert!(result.stderr.contains("binary"), "{result:?}");
+}
+
+#[test]
+fn results_appear_while_the_input_is_still_open() {
+    let workspace = Workspace::new(&[]);
+    for arguments in [&["-B1", "x", "-"][..], &["--json", "x", "-"]] {
+        let mut command = workspace.command(arguments);
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+        let (sender, lines) = mpsc::channel();
+        thread::spawn(move || output.try_for_each(|line| sender.send(line.unwrap())));
+
+        input.write_all(b"1\nx2\nunfinished x").unwrap();
+        let mut received = String::new();
+        while !received.contains("x2") {
+            received +=
+                &lines.recv_timeout(Duration::from_secs(20)).expect("no result before the end of the input");
+        }
+        assert!(!received.contains("unfinished"));
+        input.write_all(b"3\n").unwrap();
+        while !received.contains("unfinished x3") {
+            received += &lines.recv_timeout(Duration::from_secs(20)).expect("the finished line is missing");
+        }
+        drop(input);
+        assert!(child.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn an_endless_input_ends_with_the_last_wanted_line() {
+    let workspace = Workspace::new(&[]);
+    for (arguments, expected) in
+        [(&["-m1", "-A1", "x", "-"][..], "<stdin>:1:x\n<stdin>-2-y\n"), (&["-l", "x", "-"], "<stdin>\n")]
+    {
+        let mut command = workspace.command(arguments);
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(b"x\ny\nx\n").unwrap();
+        // The input is still open here.
+        let result = wait_for_exit(child);
+        assert_eq!((result.code, result.text().as_str()), (Some(0), expected));
+        drop(input);
+    }
+}
+
+#[test]
+fn separators_in_streamed_output_are_those_of_a_file() {
+    let text = b"x\n2\n3\n4\nx\nx\n7\n8\n9\nx";
+    let workspace = Workspace::new(&[("<stdin>", std::str::from_utf8(text).unwrap())]);
+    for options in [&["-C1"][..], &["-A2"], &["-B9"], &["-c"], &["-v", "-m2"], &["--json", "-A1"]] {
+        let from_file = workspace.search(&[options, &["x", "<stdin>"]].concat()).text();
+        assert_eq!(workspace.search_input(&[options, &["x", "-"]].concat(), text).text(), from_file);
+    }
 }

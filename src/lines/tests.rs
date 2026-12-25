@@ -3,7 +3,7 @@ use crate::pattern::{Options, compile};
 
 fn matching_lines(pattern: &str, haystack: &str) -> Vec<(usize, String)> {
     let regex = compile(&[pattern.to_owned()], Options::default()).unwrap();
-    MatchingLines::new(&regex, haystack.as_bytes())
+    MatchingLines::starting_at(&regex, haystack.as_bytes(), Line::starting_at(haystack.as_bytes(), 0, 1))
         .map(|line| (line.number, haystack[line.range].to_owned()))
         .collect()
 }

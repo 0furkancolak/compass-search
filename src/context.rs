@@ -1,7 +1,7 @@
 //! Adds the lines around the selected ones.
 
 use crate::lines::Line;
-use crate::matches::FileMatches;
+use crate::matches::Matches;
 
 /// Number of lines to show around each selected line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,70 +29,81 @@ pub enum Event<'l> {
     Gap,
 }
 
-/// Reports the selected lines together with their context, in order and each line at most once.
-/// Returns whether any line was selected.
-pub fn visit(matches: &FileMatches<'_>, context: Context, report: &mut dyn FnMut(Event<'_>)) -> bool {
-    let haystack = matches.haystack;
-    let mut last_reported: Option<Line> = None;
-    for selected in matches.lines() {
-        if let Some(last) = last_reported.take() {
-            last_reported = Some(lines_after(haystack, last, selected.range.start, context, report));
-        }
-        lines_before(haystack, &selected, last_reported.as_ref(), context, report);
-        report(Event::Line(&selected, LineKind::Selected));
-        last_reported = Some(selected);
-    }
-    let Some(last) = last_reported else {
-        return false;
-    };
-    lines_after(haystack, last, haystack.len(), context, report);
-    true
+/// Reports the selected lines of a text together with their context, in order and each line at
+/// most once. The text may come in several blocks.
+#[derive(Debug)]
+pub struct ContextVisitor {
+    context: Context,
+    /// Number of the last line reported, zero before the first one.
+    last_reported: usize,
+    /// How many lines of context after the last selected line are still to be reported.
+    pending_after: usize,
 }
 
-/// Reports the context after `last`, stopping before the line at `limit`. Returns the last line reported.
-fn lines_after(
-    haystack: &[u8],
-    mut last: Line,
-    limit: usize,
-    context: Context,
-    report: &mut dyn FnMut(Event<'_>),
-) -> Line {
-    for _ in 0..context.after {
-        match last.next(haystack) {
-            Some(line) if line.range.start < limit => {
-                report(Event::Line(&line, LineKind::Context));
-                last = line;
+type Report<'r> = &'r mut dyn FnMut(Event<'_>);
+
+impl ContextVisitor {
+    pub fn new(context: Context) -> Self {
+        Self { context, last_reported: 0, pending_after: 0 }
+    }
+
+    pub fn is_context_pending(&self) -> bool {
+        self.pending_after > 0
+    }
+
+    /// Reports the lines of the next block. Returns how many were selected.
+    pub fn visit(&mut self, matches: &Matches<'_>, report: Report<'_>) -> usize {
+        let haystack = matches.block.haystack;
+        let mut next = matches.block.first_line();
+        while next.as_ref().is_some_and(|line| line.number <= self.last_reported) {
+            next = next.and_then(|line| line.next(haystack));
+        }
+
+        let mut selected_count = 0;
+        for selected in matches.lines() {
+            self.report_after(haystack, next, selected.range.start, report);
+            self.report_before(haystack, &selected, report);
+            self.report_line(&selected, LineKind::Selected, report);
+            self.pending_after = self.context.after;
+            next = selected.next(haystack);
+            selected_count += 1;
+        }
+        self.report_after(haystack, next, haystack.len(), report);
+        selected_count
+    }
+
+    /// Reports the pending context from `next` on, stopping before the line at `limit`.
+    fn report_after(&mut self, haystack: &[u8], mut next: Option<Line>, limit: usize, report: Report<'_>) {
+        while let Some(line) = next.filter(|line| self.pending_after > 0 && line.range.start < limit) {
+            self.report_line(&line, LineKind::Context, report);
+            self.pending_after -= 1;
+            next = line.next(haystack);
+        }
+    }
+
+    /// Reports the context before `selected` that has not been reported yet.
+    fn report_before(&mut self, haystack: &[u8], selected: &Line, report: Report<'_>) {
+        let mut first = selected.clone();
+        for _ in 0..self.context.before {
+            match first.previous(haystack) {
+                Some(line) if line.number > self.last_reported => first = line,
+                _ => break,
             }
-            _ => break,
+        }
+        if self.context.is_enabled() && self.last_reported > 0 && first.number > self.last_reported + 1 {
+            report(Event::Gap);
+        }
+        while first.number < selected.number {
+            self.report_line(&first, LineKind::Context, report);
+            match first.next(haystack) {
+                Some(line) => first = line,
+                None => break,
+            }
         }
     }
-    last
-}
 
-/// Reports the context before `selected` that has not been reported yet.
-fn lines_before(
-    haystack: &[u8],
-    selected: &Line,
-    last_reported: Option<&Line>,
-    context: Context,
-    report: &mut dyn FnMut(Event<'_>),
-) {
-    let first_unreported = last_reported.map_or(1, |line| line.number + 1);
-    let mut first = selected.clone();
-    for _ in 0..context.before {
-        match first.previous(haystack) {
-            Some(line) if line.number >= first_unreported => first = line,
-            _ => break,
-        }
-    }
-    if context.is_enabled() && last_reported.is_some() && first.number > first_unreported {
-        report(Event::Gap);
-    }
-    while first.number < selected.number {
-        report(Event::Line(&first, LineKind::Context));
-        match first.next(haystack) {
-            Some(line) => first = line,
-            None => break,
-        }
+    fn report_line(&mut self, line: &Line, kind: LineKind, report: Report<'_>) {
+        report(Event::Line(line, kind));
+        self.last_reported = line.number;
     }
 }

@@ -7,7 +7,7 @@ fn matcher(pattern: &str, reach: Reach, selection: Selection) -> Matcher {
 }
 
 fn numbers(matcher: &Matcher, haystack: &str) -> Vec<usize> {
-    matcher.search(haystack.as_bytes()).lines().map(|line| line.number).collect()
+    matcher.search(Block::whole(haystack.as_bytes()), 0).lines().map(|line| line.number).collect()
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn multi_line_search_agrees_with_single_line_search_on_simple_patterns() {
 #[test]
 fn a_spanning_match_is_cut_at_the_line_borders() {
     let matcher = matcher(r"b\ncd\ne", Reach::MultiLine, Selection::Matching);
-    let matches = matcher.search(b"ab\ncd\nef");
+    let matches = matcher.search(Block::whole(b"ab\ncd\nef"), 0);
     let parts: Vec<_> = matches.lines().flat_map(|line| matches.on_line(&line)).collect();
     assert_eq!(parts, [1..2, 3..5, 6..7]);
 }

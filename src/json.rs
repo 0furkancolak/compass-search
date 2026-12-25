@@ -3,48 +3,65 @@
 use std::ops::Range;
 use std::path::Path;
 
-use crate::context::{self, Context, Event, LineKind};
+use crate::context::{ContextVisitor, Event, LineKind};
 use crate::lines::Line;
-use crate::matches::FileMatches;
+use crate::matches::Matches;
 
 #[cfg(test)]
 mod tests;
 
-/// Appends the messages about one file, or nothing when no line is selected.
-/// Returns whether any line was selected.
-pub fn write_file(matches: &FileMatches<'_>, context: Context, path: &Path, output: &mut Vec<u8>) -> bool {
-    let path = text_or_bytes(path.as_os_str().as_encoded_bytes());
+/// Appends the messages about the lines of one block, preceded by the start message if this is the
+/// first block with a selected line. Returns how many lines were selected.
+pub fn write_block(
+    matches: &Matches<'_>,
+    context: &mut ContextVisitor,
+    path: &Path,
+    is_first: bool,
+    output: &mut Vec<u8>,
+) -> usize {
+    let path = path_value(path);
     let mut messages = String::new();
-    let is_selected = context::visit(matches, context, &mut |event| {
+    let selected_count = context.visit(matches, &mut |event| {
         if let Event::Line(line, kind) = event {
             messages.push_str(&line_message(matches, line, kind, &path));
         }
     });
-    if !is_selected {
-        return false;
+    if is_first && selected_count > 0 {
+        let begin = format!("{{\"type\":\"begin\",\"data\":{{\"path\":{path}}}}}\n");
+        output.extend_from_slice(begin.as_bytes());
     }
-    let begin = format!("{{\"type\":\"begin\",\"data\":{{\"path\":{path}}}}}\n");
-    let end = format!("{{\"type\":\"end\",\"data\":{{\"path\":{path},\"binary_offset\":null}}}}\n");
-    for part in [begin, messages, end] {
-        output.extend_from_slice(part.as_bytes());
-    }
-    true
+    output.extend_from_slice(messages.as_bytes());
+    selected_count
 }
 
-fn line_message(matches: &FileMatches<'_>, line: &Line, kind: LineKind, path: &str) -> String {
+pub fn write_end(path: &Path, output: &mut Vec<u8>) {
+    let path = path_value(path);
+    let end = format!("{{\"type\":\"end\",\"data\":{{\"path\":{path},\"binary_offset\":null}}}}\n");
+    output.extend_from_slice(end.as_bytes());
+}
+
+fn path_value(path: &Path) -> String {
+    text_or_bytes(path.as_os_str().as_encoded_bytes())
+}
+
+fn line_message(matches: &Matches<'_>, line: &Line, kind: LineKind, path: &str) -> String {
     let kind = match kind {
         LineKind::Selected => "match",
         LineKind::Context => "context",
     };
     let start = line.range.start;
-    let end_with_line_break = (line.range.end + 1).min(matches.haystack.len());
-    let text = text_or_bytes(&matches.haystack[start..end_with_line_break]);
-    let submatches: Vec<_> =
-        matches.on_line(line).into_iter().map(|found| submatch(matches.haystack, found, start)).collect();
+    let end_with_line_break = (line.range.end + 1).min(matches.block.haystack.len());
+    let text = text_or_bytes(&matches.block.haystack[start..end_with_line_break]);
+    let submatches: Vec<_> = matches
+        .on_line(line)
+        .into_iter()
+        .map(|found| submatch(matches.block.haystack, found, start))
+        .collect();
     format!(
         "{{\"type\":\"{kind}\",\"data\":{{\"path\":{path},\"lines\":{text},\"line_number\":{number},\
-         \"absolute_offset\":{start},\"submatches\":[{submatches}]}}}}\n",
+         \"absolute_offset\":{offset},\"submatches\":[{submatches}]}}}}\n",
         number = line.number,
+        offset = matches.block.offset + start,
         submatches = submatches.join(","),
     )
 }

@@ -8,10 +8,10 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, ValueEnum};
 
 use crate::context::Context;
+use crate::file_search::Mode;
 use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
 use crate::render::{Color, Column, Part};
-use crate::search::Mode;
 use crate::source::Compressed;
 use crate::units;
 
@@ -321,6 +321,11 @@ impl Args {
 
     pub fn compressed(&self) -> Compressed {
         if self.search_zip { Compressed::Unpack } else { Compressed::LeaveAsIs }
+    }
+
+    /// Whether the search can start before the whole text is there.
+    pub fn can_stream(&self) -> bool {
+        !self.multiline && !self.search_zip
     }
 
     pub fn order(&self) -> Order {

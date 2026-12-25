@@ -1,5 +1,5 @@
 use super::*;
-use crate::matches::{Matcher, Selection};
+use crate::matches::{Block, Matcher, Selection};
 use crate::pattern::{Options, Reach, compile};
 
 const PLAIN: Style = Style {
@@ -22,12 +22,12 @@ fn render(pattern: &str, haystack: &[u8], style: Style) -> String {
     let mut output = Vec::new();
     Renderer {
         style,
-        matches: &matcher.search(haystack),
+        matches: &matcher.search(Block::whole(haystack), 0),
         path: Path::new("f"),
         link: None,
         output: &mut output,
     }
-    .lines();
+    .lines(&mut ContextVisitor::new(style.context));
     String::from_utf8(output).unwrap()
 }
 

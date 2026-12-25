@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::iter::Peekable;
 use std::ops::Range;
 
+use memchr::memchr_iter;
 use regex_automata::Input;
 use regex_automata::meta::Regex;
 
@@ -32,6 +33,33 @@ pub struct Matcher {
     pub replacement: Option<String>,
 }
 
+/// Some whole lines of a text.
+#[derive(Clone, Copy, Debug)]
+pub struct Block<'a> {
+    pub haystack: &'a [u8],
+    /// The lines before this position were searched with an earlier block.
+    pub searched: usize,
+    /// Number of the first line of the block.
+    pub first_number: usize,
+    /// Position of the block in the whole text.
+    pub offset: usize,
+}
+
+impl<'a> Block<'a> {
+    pub fn whole(haystack: &'a [u8]) -> Self {
+        Self { haystack, searched: 0, first_number: 1, offset: 0 }
+    }
+
+    pub fn first_line(&self) -> Option<Line> {
+        Line::starting_at(self.haystack, 0, self.first_number)
+    }
+
+    fn first_unsearched_line(&self) -> Option<Line> {
+        let number = self.first_number + memchr_iter(b'\n', &self.haystack[..self.searched]).count();
+        Line::starting_at(self.haystack, self.searched, number)
+    }
+}
+
 /// The text to show for a line, with the matches in it.
 pub struct ShownLine<'a> {
     pub text: Cow<'a, [u8]>,
@@ -39,37 +67,48 @@ pub struct ShownLine<'a> {
     pub matches: Vec<Range<usize>>,
 }
 
-/// The result of applying a matcher to one file.
-pub struct FileMatches<'a> {
+/// The result of applying a matcher to a block.
+pub struct Matches<'a> {
     matcher: &'a Matcher,
-    pub haystack: &'a [u8],
+    pub block: Block<'a>,
+    /// The most lines to select in this block.
+    line_limit: usize,
     /// Matches that can span lines. They have to be found in one pass over the whole file,
     /// while others are found when their line is asked for.
     spanning: Vec<Range<usize>>,
 }
 
 impl Matcher {
-    pub fn search<'a>(&'a self, haystack: &'a [u8]) -> FileMatches<'a> {
+    /// Prepares a search of the lines in a block that are not searched yet.
+    /// `selected_count` is the number of lines selected in earlier blocks.
+    pub fn search<'a>(&'a self, block: Block<'a>, selected_count: usize) -> Matches<'a> {
         let spanning = match self.reach {
             Reach::SingleLine => Vec::new(),
-            Reach::MultiLine => self.regex.find_iter(haystack).map(|found| found.range()).collect(),
+            Reach::MultiLine => self.regex.find_iter(block.haystack).map(|found| found.range()).collect(),
         };
-        FileMatches { matcher: self, haystack, spanning }
+        let line_limit = self.line_limit.map_or(usize::MAX, |limit| limit.saturating_sub(selected_count));
+        Matches { matcher: self, block, line_limit, spanning }
     }
 }
 
-impl<'a> FileMatches<'a> {
+impl<'a> Matches<'a> {
     /// The selected lines, in order.
     pub fn lines(&self) -> Box<dyn Iterator<Item = Line> + 'a> {
+        let haystack = self.block.haystack;
+        let first = self.block.first_unsearched_line();
         let matching: Box<dyn Iterator<Item = Line> + 'a> = match self.matcher.reach {
-            Reach::SingleLine => Box::new(MatchingLines::new(&self.matcher.regex, self.haystack)),
-            Reach::MultiLine => Box::new(touched_lines(self.haystack, &self.spanning).into_iter()),
+            Reach::SingleLine => {
+                Box::new(MatchingLines::starting_at(&self.matcher.regex, haystack, first.clone()))
+            }
+            Reach::MultiLine => Box::new(touched_lines(haystack, &self.spanning).into_iter()),
         };
         let selected = match self.matcher.selection {
             Selection::Matching => matching,
-            Selection::NotMatching => Box::new(OtherLines::new(self.haystack, matching)),
+            Selection::NotMatching => {
+                Box::new(OtherLines { haystack, excluded: matching.peekable(), next: first })
+            }
         };
-        Box::new(selected.take(self.matcher.line_limit.unwrap_or(usize::MAX)))
+        Box::new(selected.take(self.line_limit))
     }
 
     pub fn replaces(&self) -> bool {
@@ -84,7 +123,7 @@ impl<'a> FileMatches<'a> {
         let start = line.range.start;
         let relative = |found: Range<usize>| found.start - start..found.end - start;
         ShownLine {
-            text: Cow::Borrowed(&self.haystack[line.range.clone()]),
+            text: Cow::Borrowed(&self.block.haystack[line.range.clone()]),
             matches: self.on_line(line).into_iter().map(relative).collect(),
         }
     }
@@ -93,16 +132,16 @@ impl<'a> FileMatches<'a> {
         let mut text = Vec::with_capacity(line.range.len());
         let mut matches = Vec::new();
         let mut copied = line.range.start;
-        let input = Input::new(self.haystack).range(line.range.clone());
+        let input = Input::new(self.block.haystack).range(line.range.clone());
         for captures in self.matcher.regex.captures_iter(input) {
             let Some(found) = captures.get_match() else { continue };
-            text.extend_from_slice(&self.haystack[copied..found.start()]);
+            text.extend_from_slice(&self.block.haystack[copied..found.start()]);
             let start = text.len();
-            captures.interpolate_bytes_into(self.haystack, replacement.as_bytes(), &mut text);
+            captures.interpolate_bytes_into(self.block.haystack, replacement.as_bytes(), &mut text);
             matches.push(start..text.len());
             copied = found.end();
         }
-        text.extend_from_slice(&self.haystack[copied..line.range.end]);
+        text.extend_from_slice(&self.block.haystack[copied..line.range.end]);
         ShownLine { text: Cow::Owned(text), matches }
     }
 
@@ -110,7 +149,7 @@ impl<'a> FileMatches<'a> {
     pub fn on_line(&self, line: &Line) -> Vec<Range<usize>> {
         match self.matcher.reach {
             Reach::SingleLine => {
-                let input = Input::new(self.haystack).range(line.range.clone());
+                let input = Input::new(self.block.haystack).range(line.range.clone());
                 self.matcher.regex.find_iter(input).map(|found| found.range()).collect()
             }
             Reach::MultiLine => {
@@ -147,12 +186,6 @@ struct OtherLines<'a, I: Iterator<Item = Line>> {
     haystack: &'a [u8],
     excluded: Peekable<I>,
     next: Option<Line>,
-}
-
-impl<'a, I: Iterator<Item = Line>> OtherLines<'a, I> {
-    fn new(haystack: &'a [u8], excluded: I) -> Self {
-        Self { haystack, excluded: excluded.peekable(), next: Line::starting_at(haystack, 0, 1) }
-    }
 }
 
 impl<I: Iterator<Item = Line>> Iterator for OtherLines<'_, I> {

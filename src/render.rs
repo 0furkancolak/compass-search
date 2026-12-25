@@ -3,10 +3,10 @@
 use std::ops::Range;
 use std::path::Path;
 
-use crate::context::{self, Context, Event, LineKind};
+use crate::context::{Context, ContextVisitor, Event, LineKind};
 use crate::hyperlink::Hyperlink;
 use crate::lines::Line;
-use crate::matches::{FileMatches, ShownLine};
+use crate::matches::{Matches, ShownLine};
 
 #[cfg(test)]
 mod tests;
@@ -54,30 +54,19 @@ pub struct Style {
     pub line_limit: Option<usize>,
 }
 
-/// Appends the formatted output of one file to a buffer.
+/// Appends the formatted output about one block to a buffer.
 pub struct Renderer<'a> {
     pub style: Style,
-    pub matches: &'a FileMatches<'a>,
+    pub matches: &'a Matches<'a>,
     pub path: &'a Path,
-    pub link: Option<Hyperlink>,
+    pub link: Option<&'a Hyperlink>,
     pub output: &'a mut Vec<u8>,
 }
 
 impl Renderer<'_> {
-    pub fn file_name(&mut self) {
-        self.path_text();
-        self.output.push(b'\n');
-    }
-
-    pub fn count(&mut self, count: usize) {
-        self.path_text();
-        self.output.extend_from_slice(format!(":{count}\n").as_bytes());
-    }
-
-    /// Writes the selected lines together with their context. Returns whether there are any.
-    pub fn lines(&mut self) -> bool {
-        let matches = self.matches;
-        context::visit(matches, self.style.context, &mut |event| match event {
+    /// Writes the selected lines together with their context. Returns how many were selected.
+    pub fn lines(&mut self, context: &mut ContextVisitor) -> usize {
+        context.visit(self.matches, &mut |event| match event {
             Event::Gap => self.output.extend_from_slice(GROUP_SEPARATOR),
             Event::Line(line, LineKind::Context) => self.context_line(line),
             Event::Line(line, LineKind::Selected) => match self.style.part {
@@ -89,7 +78,7 @@ impl Renderer<'_> {
     }
 
     fn context_line(&mut self, line: &Line) {
-        let text = &self.matches.haystack[line.range.clone()];
+        let text = &self.matches.block.haystack[line.range.clone()];
         self.location(line, CONTEXT_SEPARATOR, None);
         self.text(text, &[], 0);
     }
@@ -101,7 +90,7 @@ impl Renderer<'_> {
         if !needs_matches && !self.matches.replaces() {
             // The usual case when the output goes to another program.
             self.location(line, MATCH_SEPARATOR, None);
-            self.text(&self.matches.haystack[line.range.clone()], &[], 0);
+            self.text(&self.matches.block.haystack[line.range.clone()], &[], 0);
             return;
         }
         let shown = self.matches.shown_line(line);
@@ -189,26 +178,30 @@ impl Renderer<'_> {
     }
 
     fn path_text(&mut self) {
-        let path = self.path.as_os_str().as_encoded_bytes();
-        match self.link.take() {
-            Some(link) => {
-                self.output.extend_from_slice(link.opening.as_bytes());
-                self.styled(PATH_STYLE, path);
-                self.output.extend_from_slice(link.closing.as_bytes());
-                self.link = Some(link);
-            }
-            None => self.styled(PATH_STYLE, path),
-        }
+        self.style.path(self.path, self.link, self.output);
     }
 
-    fn styled(&mut self, style: &[u8], text: &[u8]) {
-        match self.style.color {
+    fn styled(&mut self, code: &[u8], text: &[u8]) {
+        self.style.styled(code, text, self.output);
+    }
+}
+
+impl Style {
+    pub fn path(&self, path: &Path, link: Option<&Hyperlink>, output: &mut Vec<u8>) {
+        let path = path.as_os_str().as_encoded_bytes();
+        output.extend_from_slice(link.map_or(b"", |link| link.opening.as_bytes()));
+        self.styled(PATH_STYLE, path, output);
+        output.extend_from_slice(link.map_or(b"", |link| link.closing.as_bytes()));
+    }
+
+    fn styled(&self, code: &[u8], text: &[u8], output: &mut Vec<u8>) {
+        match self.color {
             Color::On => {
-                self.output.extend_from_slice(style);
-                self.output.extend_from_slice(text);
-                self.output.extend_from_slice(RESET_STYLE);
+                output.extend_from_slice(code);
+                output.extend_from_slice(text);
+                output.extend_from_slice(RESET_STYLE);
             }
-            Color::Off => self.output.extend_from_slice(text),
+            Color::Off => output.extend_from_slice(text),
         }
     }
 }
