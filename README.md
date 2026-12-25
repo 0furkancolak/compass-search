@@ -1,6 +1,6 @@
 # compass-search
 
-Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz metin arar, `.gitignore` kurallarına uyar, sonuçları `dosya:satır:metin` biçiminde yazar.
+Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz metin arar, `.gitignore` kurallarına uyar, sonuçları `dosya:satır:metin` biçiminde yazar. İsterseniz yazdıkça arayan bir ekranı da vardır. Program hiçbir dosyayı değiştirmez.
 
 ## Çalıştırma
 
@@ -8,10 +8,10 @@ Rust 1.88 veya üstü yeterlidir. Programı derleyip kurabilirsiniz:
 
 ```console
 $ cargo install --locked --path .
-$ compass-search -C1 'fn walker\(' src
-src/walk.rs-94-/// `roots` must not be empty.
-src/walk.rs:95:fn walker(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<Walker, Box<dyn Error>> {
-src/walk.rs-96-    let mut builder = WalkBuilder::new(roots[0]);
+$ compass-search -C1 'fn walkers\(' src
+src/walk.rs-63-/// One walker applies the same settings to all of its paths, so different settings need separate ones.
+src/walk.rs:64:pub fn walkers(args: &Args, roots: &[PathBuf]) -> Result<Vec<Walker>, Box<dyn Error>> {
+src/walk.rs-65-    let mut groups: Vec<(Settings, Vec<&Path>)> = Vec::new();
 ```
 
 Sık kullanılan örnekler:
@@ -30,36 +30,112 @@ compass-search -v '^#' ayarlar.conf     # eşleşmeyen satırlar
 compass-search -U 'unsafe \{\n\s*let'   # satır sonunu aşan eşleşme
 ps aux | compass-search firefox -       # borudan gelen metin
 compass-search --sort path -m1 TODO     # sabit sıra, dosya başına bir satır
+compass-search --interactive            # yazdıkça arayan ekran
+compass-search --heading-context todo   # eşleşmeyi içeren işlev ve başlık satırlarıyla
+compass-search -r '$2.$1' '(\w+)_(\w+)' # eşleşmeyi çıktıda başka metinle gösterir
+compass-search --files --changed-within 2d # son iki günde değişen dosyaların adları
+compass-search -z hata /var/log         # gzip ve zstd dosyalarının içinde de
+tail -f sunucu.log | compass-search hata - # satırlar geldikçe
 ```
+
+**Ne aranacak**
 
 | Seçenek | Anlamı |
 |:--|:--|
+| `-e İFADE`, `--regexp` | Aranacak ifade, tekrarlanabilir. Kullanıldığında bütün düz argümanlar yol sayılır |
+| `-f DOSYA`, `--file` | İfadeleri dosyadan okur, her satır bir ifadedir. `-` standart girdidir |
 | `-F`, `--fixed-strings` | İfadeyi düz metin sayar |
 | `-i`, `--ignore-case` | Büyük/küçük harfi ayırmaz |
-| `-e İFADE`, `--regexp` | Aranacak ifade, tekrarlanabilir. Kullanıldığında bütün düz argümanlar yol sayılır |
+| `-S`, `--smart-case` | İfadede büyük harf yoksa `-i` gibi davranır |
+| `-s`, `--case-sensitive` | Büyük/küçük harfi ayırır (varsayılan) |
 | `-w`, `--word-regexp` | Yalnızca tam sözcükler |
 | `-v`, `--invert-match` | Eşleşmeyen satırları seçer |
 | `-U`, `--multiline` | Eşleşme birden çok satıra yayılabilir |
 | `-m N`, `--max-count` | Dosya başına en çok N satır seçer |
-| `-o`, `--only-matching` | Yalnızca eşleşen kısımları, her birini ayrı satıra yazar |
-| `-A N`, `-B N`, `-C N` | Eşleşmeden sonra, önce veya iki yanda N satır gösterir |
+
+**Nerede aranacak**
+
+| Seçenek | Anlamı |
+|:--|:--|
 | `-t TÜR`, `--type` | Dosya türü (`rust`, `py`, `js`...), tekrarlanabilir. Adlar ripgrep'inkilerle aynıdır |
+| `-T TÜR`, `--type-not` | Bu türdeki dosyaları atlar |
+| `--type-add AD:GLOB` | Yeni tür tanımlar veya olanı genişletir, örneğin `'web:*.{html,css}'` |
 | `--type-list` | Geçerli türleri ve desenlerini listeler |
 | `-g GLOB`, `--glob` | Dosya deseni, `!` ile başlarsa hariç tutar, tekrarlanabilir. Bulunulan dizine göredir |
-| `-c`, `--count` | Eşleşen satır sayısını yazar, eşleşmesi olmayan dosyayı yazmaz |
-| `-l`, `--files-with-matches` | Yalnızca dosya adını yazar |
-| `--json` | Her satıra bir JSON iletisi yazar (`rg --json` biçimi) |
-| `--sort path` | Dosyaları yol sırasıyla yazar, tek iş parçacığıyla arar |
+| `--max-depth N` | En çok N dizin derine iner |
+| `--max-filesize BOYUT` | Daha büyük dosyaları atlar (`500K`, `10M`). Adını yazdığınız dosyaya uygulanmaz |
+| `--changed-within SÜRE`, `--changed-before SÜRE` | Son değişiklik zamanına göre süzer (`30m`, `2h`, `3d`, `1w`) |
+| `-z`, `--search-zip` | gzip ve Zstandard ile sıkıştırılmış dosyaların içinde de arar |
 | `--no-ignore`, `--hidden` | Yok sayılan veya gizli dosyaları da arar |
+
+**Ne yazılacak**
+
+| Seçenek | Anlamı |
+|:--|:--|
+| `-A N`, `-B N`, `-C N` | Eşleşmeden sonra, önce veya iki yanda N satır gösterir |
+| `--heading-context` | Eşleşmeyi içeren işlev, sınıf veya başlık satırlarını `dosya=satır=metin` olarak ekler |
+| `-o`, `--only-matching` | Yalnızca eşleşen kısımları, her birini ayrı satıra yazar |
+| `-r METİN`, `--replace` | Eşleşmenin yerinde bu metni gösterir. `$1` ve `${ad}` yakalanan gruplardır. Dosya değişmez |
+| `--column` | İlk eşleşmenin sütununu da yazar (1'den başlar, bayt sayar) |
+| `--vimgrep` | Her eşleşme için `dosya:satır:sütun:metin` yazar, düzenleyiciler içindir |
+| `-c`, `--count` | Eşleşen satır sayısını yazar, eşleşmesi olmayan dosyayı yazmaz |
+| `-l`, `--files-with-matches` | Yalnızca eşleşen dosyaların adını yazar |
+| `--files-without-match` | Yalnızca eşleşmesi olmayan dosyaların adını yazar |
+| `--files` | Arama yapmaz, aranacak dosyaları listeler |
+| `--json` | Her satıra bir JSON iletisi yazar (`rg --json` biçimi) |
+| `--stats` | Sonda toplamları yazar: eşleşme, satır, dosya, bayt, süre |
+| `--sort ANAHTAR`, `--sortr ANAHTAR` | `path` veya `modified` sırası, `--sortr` tersidir. Tek iş parçacığıyla arar |
+| `--hyperlink` | Renk açıkken dosya adlarını terminalde tıklanabilir yapar |
 | `--max-columns N` | Uzun satırı ilk eşleşmenin çevresinde yaklaşık N bayta kısaltır, `0` kısaltmaz |
-| `-j N`, `--threads` | İş parçacığı sayısı |
 | `--color auto\|always\|never` | Renk; `auto` yalnızca terminalde açar, `NO_COLOR` değişkenine uyar |
+
+**Diğer**
+
+| Seçenek | Anlamı |
+|:--|:--|
+| `--interactive` | Yazdıkça arayan ekranı açar |
+| `--no-config` | Ayar dosyasını okumaz |
+| `--completions KABUK` | Kabuk tamamlama betiğini yazar (`bash`, `zsh`, `fish`, `elvish`, `powershell`) |
+| `-j N`, `--threads` | İş parçacığı sayısı |
 
 Çıkış kodları `grep` ile aynıdır: `0` eşleşme var, `1` eşleşme yok, `2` hata oluştu (bir dosya okunamazsa kalanlar yine aranır, kod `2` olur).
 
+### Canlı arama ekranı
+
+`compass-search --interactive [İFADE] [YOL...]` yazdıkça arar. Solda sonuçlar, sağda (dar pencerede altta) dosyanın o kısmı görünür.
+
+| Tuş | İşi |
+|:--|:--|
+| `↑` `↓`, `Ctrl-P` `Ctrl-N`, `PgUp` `PgDn` | Sonuç seçer |
+| `Enter` | Satırı `$VISUAL`, yoksa `$EDITOR`, o da yoksa `vi` ile açar. Kapatınca ekrana dönersiniz |
+| `←` `→` `Home` `End`, `Ctrl-W`, `Ctrl-U` | İfadede gezinir, sözcük veya baştan imlece kadar siler |
+| `Ctrl-R` | Yeniden arar |
+| `Esc`, `Ctrl-C` | Çıkar |
+
+`-i`, `-S`, `-F`, `-t`, `-g`, `-z` gibi arama ve seçim seçenekleri burada da geçerlidir. VS Code türevleri, Helix, Sublime Text ve Zed'e satır kendi yazımlarıyla, diğer düzenleyicilere `+SATIR dosya` olarak verilir.
+
+### Ayar dosyası
+
+Her aramada istediğiniz seçenekleri `~/.config/compass-search/config` dosyasına yazabilirsiniz (`XDG_CONFIG_HOME` tanımlıysa onun altına; `COMPASS_SEARCH_CONFIG` başka bir dosya gösterebilir). Her satır bir seçenektir, `#` ile başlayan satır açıklamadır:
+
+```
+# Değer aynı satırda, = ile yazılır
+--smart-case
+--glob=!*.min.js
+```
+
+Komut satırı ayar dosyasından üstündür. `--no-config` dosyayı yok sayar; betiklerde kullanmanız yerinde olur. Aranan dizindeki bir ayar dosyası bilerek okunmaz: indirilen bir proje, kendi dosyalarını aramanızdan gizleyebilirdi.
+
+### Kabuk tamamlama
+
+```sh
+compass-search --completions zsh > ~/.zfunc/_compass-search   # fpath içindeki bir dizin
+compass-search --completions bash > ~/.local/share/bash-completion/completions/compass-search
+```
+
 ### Standart girdi
 
-Yol olarak `-` verirseniz standart girdi aranır ve sonuçta `<stdin>` adıyla görünür. Hiç yol vermezseniz `rg` gibi davranır: standart girdi bir boru, yuva (socket) veya dosyaysa o, değilse bulunulan dizin aranır.
+Yol olarak `-` verirseniz standart girdi aranır ve sonuçta `<stdin>` adıyla görünür. Tek kaynak buysa sonuçlar satırlar geldikçe yazılır, `-m N` ve `-l` yeterli eşleşmede girdinin bitmesini beklemeden çıkar. Hiç yol vermezseniz `rg` gibi davranır: standart girdi bir boru, yuva (socket) veya dosyaysa o, değilse bulunulan dizin aranır.
 
 Bu kural döngülerde ve bazı otomasyon ortamlarında yanıltıcı olabilir: `while read` döngüsünün listesini program okuyup bitirir, açık kalan bir boru ise programı bekletir. Bu yüzden yol verilmeden standart girdi aranacaksa önce stderr'e bir not yazılır. Betiklerde yolu açıkça yazmanız yeterlidir:
 
@@ -70,11 +146,12 @@ while read -r ad; do compass-search "$ad" .; done < liste.txt
 ## Nasıl çalışır
 
 1. **Gezinme** (`walk.rs`): `ignore` kütüphanesi dizinleri birden çok iş parçacığıyla gezer; `.gitignore`, `.ignore`, tür ve desen kurallarını uygular.
-2. **Okuma** (`source.rs`): Dosyanın önce ilk 8 KiB'ı okunur. NUL baytı içeren dosya ikili sayılır ve atlanır.
+2. **Okuma** (`source.rs`): Dosyanın önce ilk 8 KiB'ı okunur. NUL baytı içeren dosya ikili sayılır ve atlanır. BOM ile başlayan UTF-16 metin UTF-8'e çevrilir, `-z` verildiyse sıkıştırılmış veri ilk baytlarından tanınıp açılır. Standart girdi ise tam satırlardan oluşan parçalar hâlinde aranır (`stream.rs`).
 3. **İfade** (`pattern.rs`): Hız için dosya satır satır değil, tek parça aranır. Bunun doğru olması için ifade, satır sonunu hiç tüketemeyecek biçimde yeniden yazılır: `[^a]` satır sonunu kapsamaz, `\A` satır başı demektir. `-U` verildiğinde bu adım atlanır.
-4. **Satırlar** (`matches.rs`, `lines.rs`, `context.rs`): Seçilen satırlar numaralanır, bağlam satırları eklenir, çakışan gruplar birleştirilir.
+4. **Satırlar** (`matches.rs`, `lines.rs`, `context.rs`, `headings.rs`): Seçilen satırlar numaralanır, bağlam ve başlık satırları eklenir, çakışan gruplar birleştirilir.
 5. **Biçim** (`render.rs`, `json.rs`): Satırlar metin veya JSON olarak yazılır.
 6. **Çıktı** (`output.rs`): Her dosyanın çıktısı önce bellekte hazırlanır, sonra kilit altında tek seferde yazılır. Dosyalar bu yüzden birbirine karışmaz. Boru kapanırsa (`| head`) arama sessizce biter.
+7. **Canlı ekran** (`interactive/`): Aynı gezinme ve eşleştirmeyi arka planda çalıştırır. Yazmaya ara verince arama başlar, ifade değişince eskisi bırakılır.
 
 Geçersiz UTF-8 baytları aranır ve olduğu gibi yazılır. Terminalde 1000 bayttan uzun satırlar kısaltılır, boruya veya dosyaya her zaman tam satır gider.
 
@@ -84,14 +161,14 @@ Ubuntu'nun Linux 6.8 kaynak ağacında (83.558 metin dosyası), 4 çekirdekli bi
 
 | Arama | compass-search | rg | grep | compass-search -j1 | rg -j1 |
 |:--|--:|--:|--:|--:|--:|
-| Düz metin, `EXPORT_SYMBOL_GPL` | 217 ± 19 | 210 ± 9 | 1240 ± 82 | 668 ± 55 | 680 ± 103 |
-| Düzenli ifade, `static\s+int\s+\w+_probe\(` | 227 ± 18 | 229 ± 11 | 1282 ± 107 | 818 ± 69 | 709 ± 45 |
-| Harf ayrımsız, `todo\|fixme` | 252 ± 13 | 251 ± 11 | 2869 ± 77 | 785 ± 61 | 774 ± 138 |
-| Eşleşme yok | 178 ± 6 | 184 ± 6 | 1202 ± 23 | 568 ± 16 | 626 ± 13 |
+| Düz metin, `EXPORT_SYMBOL_GPL` | 188 ± 7 | 193 ± 7 | 1143 ± 88 | 631 ± 11 | 618 ± 13 |
+| Düzenli ifade, `static\s+int\s+\w+_probe\(` | 229 ± 16 | 221 ± 6 | 1209 ± 30 | 751 ± 4 | 657 ± 32 |
+| Harf ayrımsız, `todo\|fixme` | 236 ± 7 | 231 ± 7 | 2787 ± 144 | 781 ± 14 | 718 ± 53 |
+| Eşleşme yok | 182 ± 6 | 187 ± 12 | 1185 ± 38 | 599 ± 22 | 596 ± 36 |
 
 Sonuçları okurken bilinmesi gerekenler:
 
-- **`rg` ile fark ölçüm gürültüsü düzeyindedir**, "rg'den hızlı" denemez. İki program da gezinme ve arama için aynı temel kütüphaneleri kullanır; hızın çoğu oradan gelir.
+- **Bütün çekirdeklerle `rg` ile fark ölçüm gürültüsü düzeyindedir**, "rg'den hızlı" denemez. Tek iş parçacığında düzenli ifade araması `rg`'den yaklaşık %14 yavaş çıktı. İki program da gezinme ve arama için aynı temel kütüphaneleri kullanır; hızın çoğu oradan gelir.
 - `grep` tek iş parçacığı kullanır, bu yüzden adil karşılaştırma `-j1` sütunlarıdır. Ayrıca `.gitignore` bilmediği için 353 dosya fazla arar.
 - Soğuk disk, tek dev dosya ve macOS ölçülmedi.
 
@@ -104,7 +181,7 @@ scripts/benchmark.sh /kaynak/agaci
 
 ### Doğruluk karşılaştırması
 
-Çekirdeğin `kernel/` dizininde 41 seçenek birleşimi denendi (`-v`, `-w`, `-o`, `-m`, `-e`, `-U`, `--json`, `--sort` ve bağlam): 31'i ripgrep 16.0.0, 10'u GNU grep 3.11 ile. Sıralanmış çıktılar ve çıkış kodları birebir aynı çıktı.
+Çekirdeğin `kernel/` dizininde 78 seçenek birleşimi denendi: 68'i ripgrep 16.0.0, 10'u GNU grep 3.11 ile. 77'sinde sıralanmış çıktı ve çıkış kodu birebir aynı çıktı. Tek fark, aşağıdaki tabloda bilerek `grep` gibi seçilen `-m N -A M` davranışıdır.
 
 İki programın birbirinden ayrıldığı yerlerde seçilen davranış:
 
@@ -115,20 +192,28 @@ scripts/benchmark.sh /kaynak/agaci
 | `-m N -A M` | `grep` gibi: sınırdan sonraki eşleşme bağlam satırı olarak görünür |
 | `-o -v` | `rg` gibi satırın tamamı yazılır (`grep` hiçbir şey yazmaz) |
 | `-o` ile bağlam | `rg` gibi bağlam satırları da yazılır |
+| Birden çok `-e` ile `-r` | `$1`, eşleşen ifadenin kendi ilk grubudur (`rg` bütün ifadelerin gruplarını baştan sona numaralar) |
+| `--stats` | `rg` gibi stdout'a yazılır; yazdırılan bayt sayısı ve ayrı arama süresi yoktur |
 
 ## Sınırlar
 
-- **macOS'ta denenmedi.** macOS'a özgü kod yok, standart girdi denetimi (`stdin.rs`) iki sistemde ortak olan Unix çağrısını kullanır; `aarch64-apple-darwin` hedefi için tür denetimi (`cargo check`) Linux'ta geçti, ama program Mac'te çalıştırılmadı. Windows hedeflenmedi.
+- **macOS'ta denenmedi.** macOS'a özgü kod yok (canlı ekranı `ratatui` ve `crossterm` kütüphaneleri çizer), standart girdi denetimi (`stdin.rs`) iki sistemde ortak olan Unix çağrısını kullanır; `aarch64-apple-darwin` hedefi için tür denetimi (`cargo check`) Linux'ta geçti, ama program Mac'te çalıştırılmadı. Windows hedeflenmedi.
 - `--sort path` verilmezse dosyaların sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
-- Değiştirme (`rg -r`), ifadeyi dosyadan okuma (`-f`) ve sıkıştırılmış dosyalarda arama yok.
-- `-U`; `-v`, `-o`, `-c`, `-m` ve `--json` ile birlikte kullanılamaz. `rg` bu birleşimlerde satır yerine eşleşme sayar, aynı davranış programı belirgin biçimde büyütürdü.
+- `--heading-context` dili bilmez, yalnızca girintiye bakar. Girintisiz metinde (örneğin Markdown) başlık bulamaz, C'de sütun başındaki etiketi başlık sanır. `--json` ile birlikte kullanılamaz.
+- `-U`; `-v`, `-o`, `-c`, `-m`, `-r`, `--vimgrep`, `--stats` ve `--json` ile birlikte kullanılamaz. `rg` bu birleşimlerde satır yerine eşleşme sayar, aynı davranış programı belirgin biçimde büyütürdü.
+- `-r`, `--json` ile birlikte kullanılamaz. `--stats` de `--json` ve `--files` ile birlikte kullanılamaz.
 - `--json` çıktısında `rg`'nin istatistikleri (`stats` alanı ve `summary` iletisi) yok. Satır kısaltma ve renk JSON'a uygulanmaz.
-- Standart girdi sonuna kadar okunduktan sonra aranır, bu yüzden `tail -f` gibi bitmeyen bir kaynakla sonuç görünmez. İkili veri gelirse not yazılır ve atlanır.
-- Dosyalar belleğe bütün olarak alınır. 512 MiB'tan büyük metin dosyası aranmaz, uyarı yazılır ve çıkış kodu `2` olur.
-- UTF-16 dosyalar NUL baytı içerdiği için ikili sayılır. İkili dosyalar uyarı vermeden atlanır.
+- Standart girdi `-U`, `-z`, `--heading-context`, UTF-16 metin veya başka yollarla birlikte verildiğinde sonuna kadar okunduktan sonra aranır. İkili veri gelirse not yazılır ve arama orada biter.
+- Dosyalar belleğe bütün olarak alınır. 512 MiB'tan büyük metin dosyası veya açılınca bu sınırı aşan sıkıştırılmış dosya aranmaz, uyarı yazılır ve çıkış kodu `2` olur.
+- UTF-16 yalnızca BOM ile başlıyorsa tanınır, yoksa NUL baytları yüzünden ikili sayılır. İkili dosyalar uyarı vermeden atlanır.
+- `-z` yalnızca gzip ve Zstandard tanır; bzip2, xz ve zip açılmaz, tar arşivi tek bir ikili dosya sayılır.
+- Değişiklik zamanı ve boyut süzgeçleri dosya sisteminin bildirdiği değerlere güvenir; zamanı okunamayan dosya aranır.
+- Canlı ekran en çok 10.000 sonuç gösterir; sınır aşılırsa bunların hangileri olacağı değişebilir. Önizleme 150 satır öncesini ve sonrasını kapsar. `-e`, `-f`, `-U`, `-o`, `-r` ve çıktı biçimi seçenekleriyle birlikte kullanılamaz.
+- Canlı ekran Linux'ta `tmux` içinde `vim` ile elle denendi. Diğer düzenleyicilerin komut satırları yalnızca birim testiyle denetlendi, düzenleyiciler çalıştırılmadı.
+- `--hyperlink` çıktısı baytları üzerinden test edildi, gerçek bir terminalde tıklanarak denenmedi. Tamamlama betiklerinden yalnızca bash'inki çalıştırıldı.
 - `.gitignore`, Git deposu olmasa da geçerlidir ve üst dizinlerdekiler de okunur; depo içindeki aramada deponun üstündeki kurallar uygulanmaz. Ev dizininizde her şeyi yok sayan bir `.gitignore` varsa depo dışındaki aramalarda `--no-ignore` gerekebilir.
 - Sembolik bağlar yalnızca komut satırında adı verilirse izlenir. `--hidden`, `.git` dizinini de arar.
-- Satırlar terminale olduğu gibi yazılır; dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi temizlenmez.
+- Satırlar terminale olduğu gibi yazılır; dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi temizlenmez. Canlı ekranda temizlenir.
 
 ## Geliştirme
 

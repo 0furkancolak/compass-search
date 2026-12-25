@@ -10,6 +10,14 @@ Dosyalarda paralel arama yapar (küçük ripgrep).
 - Print only the matching parts, or JSON messages in the format of `rg --json`.
 - Search standard input when the path is `-` or when no path is given and text is piped in, never silently in place of files.
 - Sort the output by path on request.
+- Search while the user types on request: a screen with the results, a preview of the file, and the user's editor on Enter.
+- Read patterns from a file; choose smart case; show a replacement in the output only; print columns, one line per match for editors, totals, and clickable paths.
+- List the files that would be searched or that do not match; let the user define file types; filter by depth, size and time of change; sort by path or time in either direction.
+- Search gzip and Zstandard files up to a bounded unpacked size, and UTF-16 text with a byte order mark.
+- Print results of streamed standard input as the lines arrive.
+- Show the function or heading around a match, based on indentation.
+- Read default options from a file of the user, never from the searched directory; print shell completion scripts.
+- Never change a file.
 - Coloured output only on a terminal; output of one file is never mixed with another; exit codes 0, 1 and 2 as in `grep`.
 - Skip binary files, handle invalid UTF-8 and very long lines, stop quietly on a closed pipe.
 - Measure against `rg` or `grep` on a real source tree and put the honest numbers in the README.
