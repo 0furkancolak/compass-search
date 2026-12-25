@@ -1,9 +1,11 @@
 //! The file types accepted by `--type`.
 
 use std::error::Error;
-use std::io::{self, Write};
+use std::io::Write;
 
 use ignore::types::{Types, TypesBuilder};
+
+use crate::output;
 
 #[cfg(test)]
 mod tests;
@@ -25,17 +27,13 @@ pub fn filter(
 }
 
 /// Writes one line per type: its name and the globs it stands for.
-pub fn print_list(definitions: &[String], mut writer: impl Write) -> Result<(), Box<dyn Error>> {
+pub fn print_list(definitions: &[String], writer: impl Write) -> Result<(), Box<dyn Error>> {
     let lines: String = all_types(definitions)?
         .definitions()
         .iter()
         .map(|definition| format!("{}: {}\n", definition.name(), definition.globs().join(", ")))
         .collect();
-    match writer.write_all(lines.as_bytes()) {
-        // The reader, for example `head`, has seen enough.
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => Ok(result?),
-    }
+    Ok(output::write_unless_closed(writer, lines.as_bytes())?)
 }
 
 fn all_types(definitions: &[String]) -> Result<TypesBuilder, Box<dyn Error>> {

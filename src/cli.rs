@@ -1,12 +1,16 @@
 //! Command line arguments.
 
+use std::env;
+use std::error::Error;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, ValueEnum};
+use clap_complete::Shell;
 
+use crate::config::{self, Config};
 use crate::context::{Context, HeadingContext};
 use crate::file_search::Mode;
 use crate::matches::Selection;
@@ -24,12 +28,12 @@ const MAX_THREADS: i64 = 256;
 ///
 /// Exit status is 0 when a line matched, 1 when none did and 2 when an error occurred.
 #[derive(Debug, Parser)]
-#[command(version)]
+#[command(version, args_override_self = true)]
 pub struct Args {
     /// Regular expression to look for (use `--` or `-e` for one that starts with a dash)
     ///
     /// With `-e`, `-f` or `--files`, there is no such argument and all arguments are paths.
-    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "files", "patterns", "pattern_files"])]
+    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "completions", "files", "patterns", "pattern_files"])]
     first_argument: Option<OsString>,
 
     /// Files or directories to search, `-` for standard input
@@ -108,6 +112,14 @@ pub struct Args {
     /// List the types known to --type and exit
     #[arg(long, conflicts_with = "first_argument")]
     pub type_list: bool,
+
+    /// Print a completion script for this shell and exit
+    #[arg(long, value_name = "SHELL", conflicts_with = "first_argument")]
+    pub completions: Option<Shell>,
+
+    /// Ignore the file with the options for every search
+    #[arg(long)]
+    no_config: bool,
 
     /// Search only files matching this glob, or skip them with a leading `!` (repeatable)
     #[arg(short, long = "glob", value_name = "GLOB")]
@@ -249,9 +261,39 @@ pub enum Destination {
 const TERMINAL_MAX_COLUMNS: usize = 1000;
 
 impl Args {
-    /// Reads the command line. Exits with a message if it is wrong.
-    pub fn from_command_line() -> Self {
-        Self::parse().with_pattern().unwrap_or_else(|error| error.exit())
+    /// Reads the command line and the config file. Exits with a message if the former is wrong.
+    pub fn from_command_line() -> Result<Self, Box<dyn Error>> {
+        let args = Self::parse();
+        let config = if args.no_config { None } else { config::read()? };
+        let args = match config {
+            Some(config) if !config.options.is_empty() => Self::parse_with(&config)?,
+            _ => args,
+        };
+        Ok(args.with_pattern().unwrap_or_else(|error| error.exit()))
+    }
+
+    /// Reads the command line again, preceded by the options from the config file.
+    fn parse_with(config: &Config) -> Result<Self, Box<dyn Error>> {
+        Self::check(&config.options).map_err(|error| format!("{}: {error}", config.path.display()))?;
+        let mut command_line = env::args_os();
+        let program = command_line.next();
+        let options = config.options.iter().map(OsString::from);
+        Self::try_parse_from(program.into_iter().chain(options).chain(command_line)).map_err(|error| {
+            let path = config.path.display();
+            format!("{error}\nThis includes the options in {path}, which --no-config ignores.").into()
+        })
+    }
+
+    /// Checks the options of a config file on their own.
+    fn check(options: &[String]) -> Result<(), Box<dyn Error>> {
+        // If the value of the last option is missing, that option takes `--` for its value.
+        let end = ["--", "--end-of-config"];
+        let words = ["config"].into_iter().chain(options.iter().map(String::as_str)).chain(end);
+        let args = Self::try_parse_from(words)?;
+        if !args.patterns.is_empty() || !args.pattern_files.is_empty() || args.files {
+            return Err("patterns and --files belong on the command line".into());
+        }
+        Ok(())
     }
 
     /// Decides whether the first argument is a pattern or a path.

@@ -44,6 +44,15 @@ impl<W: Write> Output<W> {
     }
 }
 
+/// Writes a short text at once.
+pub fn write_unless_closed(mut writer: impl Write, text: &[u8]) -> io::Result<()> {
+    match writer.write_all(text) {
+        // The reader, for example `head`, has seen enough.
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
 pub fn stdout_destination() -> Destination {
     if !io::stdout().is_terminal() {
         return Destination::PipeOrFile;

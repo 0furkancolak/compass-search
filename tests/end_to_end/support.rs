@@ -38,6 +38,8 @@ impl Workspace {
     pub fn command(&self, arguments: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_compass-search"));
         command.current_dir(self.path()).args(arguments).stdin(Stdio::null());
+        // The settings of whoever runs the tests must not matter.
+        command.env("HOME", self.path()).env_remove("XDG_CONFIG_HOME").env_remove("COMPASS_SEARCH_CONFIG");
         command
     }
 
