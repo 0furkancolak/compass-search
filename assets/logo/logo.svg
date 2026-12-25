@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img">
+  <title>compass-search</title>
+  <!-- Handle, on the same line as the needle -->
+  <path d="M650 650 L738 738" stroke="#0f8b8d" stroke-width="84"/>
+  <path d="M742 742 L884 884" stroke="#f2a33a" stroke-width="150" stroke-linecap="round"/>
+  <!-- Lens -->
+  <circle cx="416" cy="416" r="306" fill="#fff4df" stroke="#0f8b8d" stroke-width="92"/>
+  <!-- Needle -->
+  <g transform="translate(416 416) rotate(-45)">
+    <path d="M0 -222 L84 0 H-84 Z" fill="#e4572e"/>
+    <path d="M0 222 L84 0 H-84 Z" fill="#17324d"/>
+    <circle r="27" fill="#fff4df"/>
+  </g>
+</svg>
