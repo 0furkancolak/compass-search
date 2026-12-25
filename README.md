@@ -15,7 +15,7 @@ tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # macOS'ta: unzip c
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
 
-macOS paketi Apple sertifikasıyla imzalanmadıysa macOS indirilen programı engeller. `SHA256SUMS` değerini denetledikten sonra `xattr -d com.apple.quarantine /usr/local/bin/compass-search` ile izin verebilirsiniz.
+macOS'ta `/usr/local/bin` dizini yoksa önce `sudo mkdir -p /usr/local/bin` ile oluşturabilirsiniz. macOS paketi Apple sertifikasıyla imzalanmadıysa macOS indirilen programı engeller. `SHA256SUMS` değerini denetledikten sonra `xattr -d com.apple.quarantine /usr/local/bin/compass-search` ile izin verebilirsiniz.
 
 **Kaynaktan:** Rust 1.88 veya üstü gerekir:
 
@@ -159,7 +159,7 @@ compass-search --completions bash > ~/.local/share/bash-completion/completions/c
 
 Yol olarak `-` verirseniz standart girdi aranır ve sonuçta `<stdin>` adıyla görünür. Tek kaynak buysa sonuçlar satırlar geldikçe yazılır, `-m N` ve `-l` yeterli eşleşmede girdinin bitmesini beklemeden çıkar. Hiç yol vermezseniz `rg` gibi davranır: standart girdi bir boru, yuva (socket) veya dosyaysa o, değilse bulunulan dizin aranır.
 
-Bu kural döngülerde ve bazı otomasyon ortamlarında yanıltıcı olabilir: `while read` döngüsünün listesini program okuyup bitirir, açık kalan bir boru ise programı bekletir. Bu yüzden yol verilmeden standart girdi aranacaksa önce stderr'e bir not yazılır. Betiklerde yolu açıkça yazmanız yeterlidir:
+Bu kural döngülerde ve bazı otomasyon ortamlarında yanıltıcı olabilir: `while read` döngüsünün listesini program okuyup bitirir, açık kalan bir boru veya yuva ise programı bekletir. Bu yüzden yol verilmeden standart girdi aranacaksa önce stderr'e bir not yazılır. Betiklerde yolu açıkça yazmanız yeterlidir:
 
 ```sh
 while read -r ad; do compass-search "$ad" .; done < liste.txt
@@ -219,7 +219,8 @@ scripts/benchmark.sh /kaynak/agaci
 
 ## Sınırlar
 
-- **macOS'ta denenmedi.** macOS'a özgü kod yok (canlı ekranı `ratatui` ve `crossterm` kütüphaneleri çizer), standart girdi denetimi (`stdin.rs`) iki sistemde ortak olan Unix çağrısını kullanır; `aarch64-apple-darwin` hedefi için tür denetimi (`cargo check`) Linux'ta geçti, ama program Mac'te çalıştırılmadı. Windows hedeflenmedi.
+- macOS 27.3, Apple M4 üzerinde testler geçti; arama, okunamayan dosyalar, sembolik bağlar, boru ve yuva girdisi, ayar dosyası ve canlı ekran elle de denendi. Orada seçilen 18 seçenek birleşiminde sıralanmış çıktı ve çıkış kodu ripgrep 15.2.0 ile aynı çıktı. Hız ölçümü macOS'ta yapılmadı. Windows hedeflenmedi.
+- macOS'ta dosya sistemi büyük/küçük harfi ve Unicode yazılışını (tek parça `Ö` ile `O` + iki nokta) ayırmadan dosya açar, ama `-g` desenleri ve `.gitignore` kuralları adları bayt bayt karşılaştırır; `rg` de varsayılan olarak böyledir. `*.log` kuralı `CASE.LOG` dosyasını, tek parça yazılmış `Ö*` deseni de adı ayrık biçimde kayıtlı bir dosyayı kapsamaz. Git ise macOS'taki varsayılan ayarlarıyla ikisini de yok sayar.
 - `--sort path` verilmezse dosyaların sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
 - `--heading-context` dili bilmez, yalnızca girintiye bakar. Girintisiz metinde (örneğin Markdown) başlık bulamaz, C'de sütun başındaki etiketi başlık sanır. `--json` ile birlikte kullanılamaz.
 - `-U`; `-v`, `-o`, `-c`, `-m`, `-r`, `--vimgrep`, `--stats` ve `--json` ile birlikte kullanılamaz. `rg` bu birleşimlerde satır yerine eşleşme sayar, aynı davranış programı belirgin biçimde büyütürdü.
@@ -232,8 +233,8 @@ scripts/benchmark.sh /kaynak/agaci
 - `-z` yalnızca gzip ve Zstandard tanır; bzip2, xz ve zip açılmaz, tar arşivi tek bir ikili dosya sayılır.
 - Değişiklik zamanı ve boyut süzgeçleri dosya sisteminin bildirdiği değerlere güvenir; zamanı okunamayan dosya aranır.
 - Canlı ekran en çok 10.000 sonuç gösterir; sınır aşılırsa bunların hangileri olacağı değişebilir. Önizleme 150 satır öncesini ve sonrasını kapsar. `-e`, `-f`, `-U`, `-o`, `-r` ve çıktı biçimi seçenekleriyle birlikte kullanılamaz.
-- Canlı ekran Linux'ta `tmux` içinde `vim` ile elle denendi. Diğer düzenleyicilerin komut satırları yalnızca birim testiyle denetlendi, düzenleyiciler çalıştırılmadı.
-- `--hyperlink` çıktısı baytları üzerinden test edildi, gerçek bir terminalde tıklanarak denenmedi. Tamamlama betiklerinden yalnızca bash'inki çalıştırıldı.
+- Canlı ekran Linux'ta `tmux` içinde `vim` ile, macOS'ta sahte terminalde (pty) `vi` ve sahte bir düzenleyiciyle denendi; Terminal.app veya iTerm2 penceresinde denenmedi. Diğer düzenleyicilerin komut satırları yalnızca birim testiyle denetlendi, düzenleyiciler çalıştırılmadı. `$VISUAL` ve `$EDITOR` boşluklardan bölünür, tırnak tanınmaz; yolunda boşluk olan bir düzenleyici (örneğin `Sublime Text.app` içindeki `subl`) için `PATH` içinde boşluksuz bir ad kullanabilirsiniz.
+- `--hyperlink` çıktısı baytları üzerinden test edildi, gerçek bir terminalde tıklanarak denenmedi. Tamamlama betiklerinden bash'inki ve macOS'ta zsh'inki çalıştırıldı, diğerleri denenmedi.
 - `.gitignore`, Git deposu olmasa da geçerlidir ve üst dizinlerdekiler de okunur; depo içindeki aramada deponun üstündeki kurallar uygulanmaz. Ev dizininizde her şeyi yok sayan bir `.gitignore` varsa depo dışındaki aramalarda `--no-ignore` gerekebilir.
 - Sembolik bağlar yalnızca komut satırında adı verilirse izlenir. `--hidden`, `.git` dizinini de arar.
 - Satırlar terminale olduğu gibi yazılır; dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi temizlenmez. Canlı ekranda temizlenir.

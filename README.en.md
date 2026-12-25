@@ -17,7 +17,7 @@ tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # on macOS: unzip c
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
 
-If the macOS package is not signed with an Apple certificate, macOS blocks the downloaded program. After checking its `SHA256SUMS` entry, you can allow it with `xattr -d com.apple.quarantine /usr/local/bin/compass-search`.
+If macOS has no `/usr/local/bin` yet, you can create it with `sudo mkdir -p /usr/local/bin`. If the macOS package is not signed with an Apple certificate, macOS blocks the downloaded program. After checking its `SHA256SUMS` entry, you can allow it with `xattr -d com.apple.quarantine /usr/local/bin/compass-search`.
 
 From source, with Rust 1.88 or newer:
 
@@ -48,7 +48,9 @@ On the Linux 6.8 source tree with four cores, the speed is equal to `rg` within 
 
 ## Limits
 
-- It was developed on Linux and has not been run on macOS yet; only the type check for Apple Silicon passes. Windows is not supported.
+- It was developed on Linux. On macOS 27.3, Apple M4, the tests pass and searching, the settings file, zsh completion and the interactive screen (in a pseudo terminal, with `vi`) were tried. Not tried there: a Terminal.app or iTerm2 window, clicking the links of `--hyperlink`, and a speed measurement. Windows is not supported.
+- Globs and `.gitignore` rules compare names byte by byte, as `rg` does by default. On macOS, `*.log` does not cover `CASE.LOG`, and a composed `Ö*` does not cover a name stored in decomposed form, although Git ignores both there with its default settings.
+- `$VISUAL` and `$EDITOR` are split at spaces and quotes are not understood, so an editor whose path contains a space needs a name on the `PATH`.
 - Files are read into memory. Text over 512 MiB, also after unpacking, is skipped with an error.
 - UTF-16 is recognised only by its byte order mark. `-z` knows gzip and Zstandard, not xz, bzip2 or zip.
 - `--heading-context` looks only at the indentation.
