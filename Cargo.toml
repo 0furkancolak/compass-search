@@ -11,6 +11,7 @@ clap_complete = "4.6.12"
 flate2 = "1.1.11"
 ignore = "0.4.35"
 memchr = "2.8.4"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
 ruzstd = "0.9.1"

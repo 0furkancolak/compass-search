@@ -12,7 +12,7 @@ use crate::globs;
 use crate::stdin;
 use crate::types;
 
-const CURRENT_DIRECTORY: &str = ".";
+pub const CURRENT_DIRECTORY: &str = ".";
 
 /// The path that stands for standard input.
 const STANDARD_INPUT: &str = "-";

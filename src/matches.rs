@@ -145,6 +145,12 @@ impl<'a> Matches<'a> {
         ShownLine { text: Cow::Owned(text), matches }
     }
 
+    /// The matches on a line, counted from its start.
+    pub fn within_line(&self, line: &Line) -> Vec<Range<usize>> {
+        let start = line.range.start;
+        self.on_line(line).into_iter().map(|found| found.start - start..found.end - start).collect()
+    }
+
     /// The matches on a line. A match that spans lines is cut to the part on this one.
     pub fn on_line(&self, line: &Line) -> Vec<Range<usize>> {
         match self.matcher.reach {

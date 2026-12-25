@@ -217,7 +217,7 @@ enum OmittedSide {
 
 /// Moves `position` back to the start of the UTF-8 character it falls into.
 /// Invalid UTF-8 may have no such start nearby, so the search is bounded.
-fn character_start(text: &[u8], position: usize) -> usize {
+pub fn character_start(text: &[u8], position: usize) -> usize {
     const LONGEST_CHARACTER: usize = 4;
     let is_continuation = |byte: &u8| byte & 0b1100_0000 == 0b1000_0000;
     (0..=position)

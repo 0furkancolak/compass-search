@@ -13,7 +13,7 @@ use crate::cli::Args;
 use crate::file_search::{FileSearch, Format, Mode};
 use crate::matches::{Block, Matcher};
 use crate::output::{self, Output};
-use crate::pattern;
+use crate::pattern::{self, PatternError};
 use crate::pattern_file;
 use crate::render::{GROUP_SEPARATOR, Style};
 use crate::report;
@@ -45,16 +45,9 @@ const STANDARD_INPUT_NAME: &str = "<stdin>";
 
 pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
     let started = Instant::now();
-    let options = args.pattern_options();
     let mut patterns = args.patterns.clone();
     patterns.extend(pattern_file::read_all(&args.pattern_files)?);
-    let matcher = Matcher {
-        regex: pattern::compile(&patterns, options)?,
-        reach: options.reach,
-        selection: args.selection(),
-        line_limit: args.max_count,
-        replacement: args.replacement.clone(),
-    };
+    let matcher = matcher(args, &patterns)?;
     let roots = if args.paths.is_empty() { vec![walk::default_root(args)] } else { args.paths.clone() };
     let walkers = walk::walkers(args, &roots)?;
     if args.paths.is_empty() && walk::is_standard_input(&roots[0]) {
@@ -77,6 +70,18 @@ pub fn run(args: &Args) -> Result<Outcome, Box<dyn Error>> {
         search.write_with(|output| output.write_more(search.stats.summary(started.elapsed()).as_bytes()));
     }
     Ok(search.outcome())
+}
+
+/// A line matches if any of `patterns` does.
+pub fn matcher(args: &Args, patterns: &[String]) -> Result<Matcher, PatternError> {
+    let options = args.pattern_options();
+    Ok(Matcher {
+        regex: pattern::compile(patterns, options)?,
+        reach: options.reach,
+        selection: args.selection(),
+        line_limit: args.max_count,
+        replacement: args.replacement.clone(),
+    })
 }
 
 /// State shared by all threads.

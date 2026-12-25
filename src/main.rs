@@ -8,6 +8,7 @@ mod file_search;
 mod globs;
 mod headings;
 mod hyperlink;
+mod interactive;
 mod json;
 mod lines;
 mod matches;
@@ -46,6 +47,8 @@ fn run() -> Result<Outcome, Box<dyn Error>> {
     let args = Args::from_command_line()?;
     if let Some(shell) = args.completions {
         completions::print(shell).map(|()| Outcome::Matched)
+    } else if args.interactive {
+        interactive::run(&args).map(|()| Outcome::Matched)
     } else if args.type_list {
         types::print_list(&args.type_definitions, io::stdout()).map(|()| Outcome::Matched)
     } else {

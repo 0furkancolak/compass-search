@@ -128,3 +128,10 @@ fn a_full_disk_is_reported() {
     assert_eq!(result.code, Some(2));
     assert!(result.stderr.contains("standard output"), "{result:?}");
 }
+
+#[test]
+fn the_interactive_screen_needs_a_terminal() {
+    let result = Workspace::new(&[("a.txt", "x")]).search(&["--interactive", "x"]);
+    assert_eq!((result.code, result.text().as_str()), (Some(2), ""));
+    assert!(result.stderr.contains("terminal"), "{}", result.stderr);
+}

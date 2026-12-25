@@ -33,12 +33,17 @@ pub struct Args {
     /// Regular expression to look for (use `--` or `-e` for one that starts with a dash)
     ///
     /// With `-e`, `-f` or `--files`, there is no such argument and all arguments are paths.
-    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "completions", "files", "patterns", "pattern_files"])]
+    #[arg(value_name = "PATTERN", required_unless_present_any = ["type_list", "completions", "interactive", "files", "patterns", "pattern_files"])]
     first_argument: Option<OsString>,
 
     /// Files or directories to search, `-` for standard input
     /// [default: standard input if it is a pipe or a file, otherwise the current directory]
     pub paths: Vec<PathBuf>,
+
+    /// Open a screen that searches while you type and shows the file around each match.
+    /// The pattern is optional then, and Enter opens the line in $VISUAL or $EDITOR
+    #[arg(long, conflicts_with_all = ["output", "patterns", "pattern_files", "multiline", "only_matching", "replacement", "stats"])]
+    pub interactive: bool,
 
     /// Pattern to look for (repeatable, a line matches if any pattern does)
     #[arg(short = 'e', long = "regexp", value_name = "PATTERN", allow_hyphen_values = true)]
