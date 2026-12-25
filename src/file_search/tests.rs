@@ -2,7 +2,7 @@ use super::*;
 use crate::context::Context;
 use crate::matches::Selection;
 use crate::pattern::{self, Options, Reach};
-use crate::render::{Column, Part};
+use crate::render::{Column, LineNumbers, Part};
 use crate::stream::{self, Flow};
 
 const TEXT: &str = "x1\n2\n3\nx4\n5\n6\n7\n8\nx9\nx10\n11\n\n13\nx14";
@@ -17,6 +17,7 @@ fn format(mode: Mode, before: usize, after: usize) -> Format<'static> {
         color: Color::Off,
         context: Context { before, after },
         part: Part::WholeLine,
+        line_numbers: LineNumbers::Shown,
         column: Column::Hidden,
         line_limit: None,
     };

@@ -113,6 +113,7 @@ impl<'a> Search<'a> {
                 color: args.color(destination),
                 context,
                 part: args.part(),
+                line_numbers: args.line_numbers(),
                 column: args.column(),
                 line_limit: args.line_limit(destination),
             },

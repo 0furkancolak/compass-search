@@ -8,6 +8,7 @@ const PLAIN: Style = Style {
     context: Context { before: 0, after: 0 },
     part: Part::WholeLine,
     line_limit: None,
+    line_numbers: LineNumbers::Shown,
     column: Column::Hidden,
 };
 

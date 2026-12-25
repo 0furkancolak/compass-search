@@ -15,7 +15,7 @@ use crate::context::{Context, HeadingContext};
 use crate::file_search::Mode;
 use crate::matches::Selection;
 use crate::pattern::{Boundary, CaseMode, Options, Reach, Syntax};
-use crate::render::{Color, Column, Part};
+use crate::render::{Color, Column, LineNumbers, Part};
 use crate::source::Compressed;
 use crate::units;
 
@@ -149,6 +149,14 @@ pub struct Args {
     /// Print only the matching parts, each on its own line
     #[arg(short, long)]
     pub only_matching: bool,
+
+    /// Print line numbers (the default)
+    #[arg(short = 'n', long, overrides_with = "no_line_number")]
+    pub line_number: bool,
+
+    /// Leave out line numbers. --json always has them
+    #[arg(short = 'N', long, overrides_with = "line_number")]
+    pub no_line_number: bool,
 
     /// Print the column of the first match, counted in bytes from 1
     #[arg(long)]
@@ -353,6 +361,10 @@ impl Args {
 
     pub fn column(&self) -> Column {
         if self.column || self.vimgrep { Column::Shown } else { Column::Hidden }
+    }
+
+    pub fn line_numbers(&self) -> LineNumbers {
+        if self.no_line_number { LineNumbers::Hidden } else { LineNumbers::Shown }
     }
 
     pub fn mode(&self) -> Mode {

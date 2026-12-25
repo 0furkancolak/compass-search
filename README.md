@@ -76,6 +76,8 @@ tail -f sunucu.log | compass-search hata - # satırlar geldikçe
 | `--heading-context` | Eşleşmeyi içeren işlev, sınıf veya başlık satırlarını `dosya=satır=metin` olarak ekler |
 | `-o`, `--only-matching` | Yalnızca eşleşen kısımları, her birini ayrı satıra yazar |
 | `-r METİN`, `--replace` | Eşleşmenin yerinde bu metni gösterir. `$1` ve `${ad}` yakalanan gruplardır. Dosya değişmez |
+| `-n`, `--line-number` | Satır numarasını yazar (varsayılan) |
+| `-N`, `--no-line-number` | Satır numarasını yazmaz. İkisi birlikte verilirse sonuncusu geçerlidir, `--json` numarayı hep içerir |
 | `--column` | İlk eşleşmenin sütununu da yazar (1'den başlar, bayt sayar) |
 | `--vimgrep` | Her eşleşme için `dosya:satır:sütun:metin` yazar, düzenleyiciler içindir |
 | `-c`, `--count` | Eşleşen satır sayısını yazar, eşleşmesi olmayan dosyayı yazmaz |

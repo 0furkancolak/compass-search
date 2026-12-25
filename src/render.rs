@@ -46,11 +46,18 @@ pub enum Column {
     Hidden,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineNumbers {
+    Shown,
+    Hidden,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
     pub color: Color,
     pub context: Context,
     pub part: Part,
+    pub line_numbers: LineNumbers,
     pub column: Column,
     /// Longest line to print in full, in bytes.
     pub line_limit: Option<usize>,
@@ -123,12 +130,14 @@ impl Renderer<'_> {
         }
     }
 
-    /// Writes where a line is: the path, the line number and, if wanted, the column of a match.
+    /// Writes where a line is: the path and, if wanted, the line number and the column of a match.
     fn location(&mut self, line: &Line, separator: u8, match_start: Option<usize>) {
         self.path_text();
         self.output.push(separator);
-        self.styled(NUMBER_STYLE, line.number.to_string().as_bytes());
-        self.output.push(separator);
+        if self.style.line_numbers == LineNumbers::Shown {
+            self.styled(NUMBER_STYLE, line.number.to_string().as_bytes());
+            self.output.push(separator);
+        }
         if let (Column::Shown, Some(start)) = (self.style.column, match_start) {
             self.output.extend_from_slice((start + 1).to_string().as_bytes());
             self.output.push(separator);

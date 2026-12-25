@@ -101,3 +101,24 @@ fn heading_context_shows_where_a_match_is() {
     let from_input = workspace.search_input(&["--heading-context", "x1", "-"], code.as_bytes());
     assert_eq!(from_input.text(), "<stdin>=1=class A:\n<stdin>=2=    def f():\n<stdin>:4:        x1\n");
 }
+
+#[test]
+fn line_numbers_can_be_left_out() {
+    let workspace = Workspace::new(&[("a.py", "def f():\n    a\n    x\n")]);
+    let numbered = "a.py-2-    a\na.py:3:    x\n";
+    let plain = "a.py-    a\na.py:    x\n";
+    let cases = [
+        (&["-n"][..], numbered),
+        (&["--line-number"], numbered),
+        (&["-N"], plain),
+        (&["--no-line-number"], plain),
+        (&["-n", "-N"], plain),
+        (&["-N", "-n"], numbered),
+    ];
+    for (options, expected) in cases {
+        assert_eq!(workspace.search(&[options, &["-B1", "x"]].concat()).text(), expected, "{options:?}");
+    }
+    assert_eq!(workspace.search(&["-N", "--column", "x"]).text(), "a.py:5:    x\n");
+    assert_eq!(workspace.search(&["-N", "-o", "x"]).text(), "a.py:x\n");
+    assert_eq!(workspace.search(&["-N", "--heading-context", "x"]).text(), "a.py=def f():\na.py:    x\n");
+}
