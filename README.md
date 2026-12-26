@@ -1,38 +1,68 @@
-<img src="assets/logo/logo.svg" alt="" width="120" align="right">
+<div align="center">
 
-# compass-search
+<img src="assets/logo/logo.svg" width="112" alt="">
 
-[English](README.en.md)
+<h1>Compass Search</h1>
 
-Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz metin arar, `.gitignore` kurallarına uyar, sonuçları `dosya:satır:metin` biçiminde yazar. İsterseniz yazdıkça arayan bir ekranı da vardır. Program hiçbir dosyayı değiştirmez.
+Searches your files in parallel, shows the function around each match, and has a screen that searches while you type.
 
-## Kurulum
+[Website](https://compass-search.nafru.com/en/) | [Download](https://github.com/0furkancolak/compass-search/releases/latest) | [Sponsor](https://github.com/sponsors/nafrucom)
 
-**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
+English | [Türkçe](README.tr.md) | [Deutsch](README.de.md)
+
+[![Release](https://img.shields.io/github/v/release/0furkancolak/compass-search)](https://github.com/0furkancolak/compass-search/releases/latest)
+[![CI](https://github.com/0furkancolak/compass-search/actions/workflows/ci.yml/badge.svg)](https://github.com/0furkancolak/compass-search/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/Licence-Apache--2.0-blue)](LICENSE)
+
+</div>
+
+![The live screen of Compass Search: matches for "gitignore" on the left, the file around the selected match on the right](docs/ekran.png)
+
+## Why
+
+You are looking for one line in a large project. `grep` walks through all of `node_modules`, fills the screen with build output, and when it finds something you open the file just to learn which function the line belongs to.
+
+Compass Search reads files in parallel, skips whatever `.gitignore` lists and can print the function around a match. It never changes a file.
+
+## Features
+
+- **Searches while you type.** `--interactive` shows results on one side and the file on the other. Enter opens the line in your editor.
+- **Names the function of a match.** `--heading-context` adds the lines that contain the match, such as the start of its function or class.
+- **As fast as ripgrep, within the noise.** Measured on the Linux 6.8 sources with four cores. On one thread, a regular expression took about 14% longer than with `rg`. The [numbers](docs/usage.md#speed) are in the reference.
+- **Looks into compressed files and streams.** `-z` reads gzip and Zstandard. Lines from `tail -f` are searched as they arrive.
+- **Picks files precisely.** By type, glob, depth, size or time of the last change, for example `--changed-within 2d`.
+- **Shows a replacement without making it.** `-r` prints matches with another text in their place. The files stay as they are.
+- **Fits into scripts and editors.** Exit codes are those of `grep`, `--json` writes the format of `rg --json`, and `--vimgrep` prints a line for each match.
+
+ripgrep is more mature and has more options. Compass Search is a smaller tool, and what it adds is the function around a match and the live screen.
+
+## Install
+
+**macOS and Linux**, with [Homebrew](https://brew.sh):
 
 ```sh
 brew install 0furkancolak/tap/compass-search
 ```
 
-**Windows**, [Scoop](https://scoop.sh) ile:
+**Windows**, with [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install compass-search
 ```
 
-Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/compass-search/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+**Installers and archives** are on [the page of the latest release](https://github.com/0furkancolak/compass-search/releases/latest):
 
-**Paketten:** [Releases](https://github.com/0furkancolak/compass-search/releases) sayfasından sisteminize uygun arşivi indirip açabilir, programı `PATH` içindeki bir dizine koyabilirsiniz:
+| System | File |
+| --- | --- |
+| Windows (x86_64) | `-setup.exe`, installs for your user and adds the program to `PATH`, or `.zip` |
+| Debian and Ubuntu (x86_64) | `.deb` |
+| Other Linux (x86_64) | `.tar.gz` |
+| macOS (Apple Silicon and Intel) | `.zip` |
 
-```sh
-tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # macOS'ta: unzip compass-search-*.zip
-sudo install compass-search-*/compass-search /usr/local/bin/
-```
+The Mac package is signed and notarized by Apple. The Windows files are not signed, so Windows warns when you open a copy you downloaded by hand. You can check a download against the `SHA256SUMS` file on the same page.
 
-macOS'ta `/usr/local/bin` dizini yoksa önce `sudo mkdir -p /usr/local/bin` ile oluşturabilirsiniz. Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
-
-**Kaynaktan:** Rust 1.88 veya üstü gerekir:
+**From source**, with Rust 1.88 or newer:
 
 ```sh
 git clone https://github.com/0furkancolak/compass-search
@@ -40,232 +70,57 @@ cd compass-search
 cargo install --locked --path .
 ```
 
-## Kullanım
+## Quick start
+
+```sh
+compass-search 'fn \w+_file' src             # a regular expression, only below src
+compass-search -F 'a.b(c)'                   # literal text
+compass-search -i -t rust todo               # any case, only Rust files
+compass-search -C2 --heading-context todo    # two lines around each match, and its function
+compass-search --files --changed-within 2d   # names of the files changed in the last two days
+compass-search --interactive                 # search while you type
+```
+
+Every result has the form `file:line:text`. Lines around a match use `-` instead of `:`, and lines of the enclosing function use `=`:
 
 ```console
-$ compass-search -C1 'fn walkers\(' src
-src/walk.rs-63-/// One walker applies the same settings to all of its paths, so different settings need separate ones.
-src/walk.rs:64:pub fn walkers(args: &Args, roots: &[PathBuf]) -> Result<Vec<Walker>, Box<dyn Error>> {
-src/walk.rs-65-    let mut groups: Vec<(Settings, Vec<&Path>)> = Vec::new();
+$ compass-search --heading-context 'follow_links|hidden' src/walk.rs
+src/walk.rs=120=fn walk_builder(args: &Args, settings: &Settings, roots: &[&Path]) -> Result<WalkBuilder, Box<dyn Error>> {
+src/walk.rs=125=    builder
+src/walk.rs:127:        .hidden(!args.hidden)
 ```
 
-Sık kullanılan örnekler:
+Options that you want in every search can go into `~/.config/compass-search/config`, one per line. `compass-search --help` describes all of them.
 
-```sh
-compass-search 'fn \w+_file' src        # düzenli ifade, yalnızca src altında
-compass-search -F 'a.b(c)'              # düz metin
-compass-search -i todo                  # büyük/küçük harf ayrımı yok
-compass-search -t rust -g '!tests/**' x # yalnızca Rust dosyaları, tests hariç
-compass-search -c unwrap                # dosya başına eşleşen satır sayısı
-compass-search -l unwrap                # yalnızca dosya adları
-compass-search -- --force               # tire ile başlayan ifade
-compass-search -w -e kfree -e kmalloc   # iki ifadeden biri, tam sözcük olarak
-compass-search -o 'https?://\S+' docs   # yalnızca eşleşen kısımlar
-compass-search -v '^#' ayarlar.conf     # eşleşmeyen satırlar
-compass-search -U 'unsafe \{\n\s*let'   # satır sonunu aşan eşleşme
-ps aux | compass-search firefox -       # borudan gelen metin
-compass-search --sort path -m1 TODO     # sabit sıra, dosya başına bir satır
-compass-search --interactive            # yazdıkça arayan ekran
-compass-search --heading-context todo   # eşleşmeyi içeren işlev ve başlık satırlarıyla
-compass-search -r '$2.$1' '(\w+)_(\w+)' # eşleşmeyi çıktıda başka metinle gösterir
-compass-search --files --changed-within 2d # son iki günde değişen dosyaların adları
-compass-search -z hata /var/log         # gzip ve zstd dosyalarının içinde de
-tail -f sunucu.log | compass-search hata - # satırlar geldikçe
-```
+## Limits
 
-**Ne aranacak**
+- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub.
+- **Lines are printed as they are.** Terminal control characters inside a file reach your terminal, as with `grep` and `rg`. The live screen removes them.
+- Files are read into memory. Text over 512 MiB, also after unpacking, is skipped with a warning and exit code 2.
+- `-z` knows gzip and Zstandard, not xz, bzip2 or zip. UTF-16 is recognised only by its byte order mark.
+- `--heading-context` looks only at the indentation. It finds no headings in text without indentation, such as Markdown.
+- Globs and `.gitignore` rules compare names byte by byte. On macOS, `*.log` does not cover `CASE.LOG`.
+- The live screen shows at most 10,000 results. On macOS it was tried in a pseudo terminal, not in a Terminal.app or iTerm2 window.
+- The speed was not measured on macOS.
 
-| Seçenek | Anlamı |
-|:--|:--|
-| `-e İFADE`, `--regexp` | Aranacak ifade, tekrarlanabilir. Kullanıldığında bütün düz argümanlar yol sayılır |
-| `-f DOSYA`, `--file` | İfadeleri dosyadan okur, her satır bir ifadedir. `-` standart girdidir |
-| `-F`, `--fixed-strings` | İfadeyi düz metin sayar |
-| `-i`, `--ignore-case` | Büyük/küçük harfi ayırmaz |
-| `-S`, `--smart-case` | İfadede büyük harf yoksa `-i` gibi davranır |
-| `-s`, `--case-sensitive` | Büyük/küçük harfi ayırır (varsayılan) |
-| `-w`, `--word-regexp` | Yalnızca tam sözcükler |
-| `-v`, `--invert-match` | Eşleşmeyen satırları seçer |
-| `-U`, `--multiline` | Eşleşme birden çok satıra yayılabilir |
-| `-m N`, `--max-count` | Dosya başına en çok N satır seçer |
+The [full list](docs/usage.md#limits) also names the options that cannot be combined.
 
-**Nerede aranacak**
+## Documentation
 
-| Seçenek | Anlamı |
-|:--|:--|
-| `-t TÜR`, `--type` | Dosya türü (`rust`, `py`, `js`...), tekrarlanabilir. Adlar ripgrep'inkilerle aynıdır |
-| `-T TÜR`, `--type-not` | Bu türdeki dosyaları atlar |
-| `--type-add AD:GLOB` | Yeni tür tanımlar veya olanı genişletir, örneğin `'web:*.{html,css}'` |
-| `--type-list` | Geçerli türleri ve desenlerini listeler |
-| `-g GLOB`, `--glob` | Dosya deseni, `!` ile başlarsa hariç tutar, tekrarlanabilir. Bulunulan dizine göredir |
-| `--max-depth N` | En çok N dizin derine iner |
-| `--max-filesize BOYUT` | Daha büyük dosyaları atlar (`500K`, `10M`). Adını yazdığınız dosyaya uygulanmaz |
-| `--changed-within SÜRE`, `--changed-before SÜRE` | Son değişiklik zamanına göre süzer (`30m`, `2h`, `3d`, `1w`) |
-| `-z`, `--search-zip` | gzip ve Zstandard ile sıkıştırılmış dosyaların içinde de arar |
-| `--no-ignore`, `--hidden` | Yok sayılan veya gizli dosyaları da arar |
+- [Usage](docs/usage.md): every option, the live screen, the settings file, how it works, the speed measurement and the full list of limits.
+- [Changelog](CHANGELOG.md) (in Turkish)
+- [Security policy](SECURITY.md)
 
-**Ne yazılacak**
+## Contributing
 
-| Seçenek | Anlamı |
-|:--|:--|
-| `-A N`, `-B N`, `-C N` | Eşleşmeden sonra, önce veya iki yanda N satır gösterir |
-| `--heading-context` | Eşleşmeyi içeren işlev, sınıf veya başlık satırlarını `dosya=satır=metin` olarak ekler |
-| `-o`, `--only-matching` | Yalnızca eşleşen kısımları, her birini ayrı satıra yazar |
-| `-r METİN`, `--replace` | Eşleşmenin yerinde bu metni gösterir. `$1` ve `${ad}` yakalanan gruplardır. Dosya değişmez |
-| `-n`, `--line-number` | Satır numarasını yazar (varsayılan) |
-| `-N`, `--no-line-number` | Satır numarasını yazmaz. İkisi birlikte verilirse sonuncusu geçerlidir, `--json` numarayı hep içerir |
-| `--column` | İlk eşleşmenin sütununu da yazar (1'den başlar, bayt sayar) |
-| `--vimgrep` | Her eşleşme için `dosya:satır:sütun:metin` yazar, düzenleyiciler içindir |
-| `-c`, `--count` | Eşleşen satır sayısını yazar, eşleşmesi olmayan dosyayı yazmaz |
-| `-l`, `--files-with-matches` | Yalnızca eşleşen dosyaların adını yazar |
-| `--files-without-match` | Yalnızca eşleşmesi olmayan dosyaların adını yazar |
-| `--files` | Arama yapmaz, aranacak dosyaları listeler |
-| `--json` | Her satıra bir JSON iletisi yazar (`rg --json` biçimi) |
-| `--stats` | Sonda toplamları yazar: eşleşme, satır, dosya, bayt, süre |
-| `--sort ANAHTAR`, `--sortr ANAHTAR` | `path` veya `modified` sırası, `--sortr` tersidir. Tek iş parçacığıyla arar |
-| `--hyperlink` | Renk açıkken dosya adlarını terminalde tıklanabilir yapar |
-| `--max-columns N` | Uzun satırı ilk eşleşmenin çevresinde yaklaşık N bayta kısaltır, `0` kısaltmaz |
-| `--color auto\|always\|never` | Renk; `auto` yalnızca terminalde açar, `NO_COLOR` değişkenine uyar |
+Bug reports and ideas are welcome as [issues](https://github.com/0furkancolak/compass-search/issues). Before you send a change, please run `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked`. Security problems do not belong in a public issue. [SECURITY.md](SECURITY.md) describes how to report them privately.
 
-**Diğer**
+## Support
 
-| Seçenek | Anlamı |
-|:--|:--|
-| `--interactive` | Yazdıkça arayan ekranı açar |
-| `--no-config` | Ayar dosyasını okumaz |
-| `--completions KABUK` | Kabuk tamamlama betiğini yazar (`bash`, `zsh`, `fish`, `elvish`, `powershell`) |
-| `-j N`, `--threads` | İş parçacığı sayısı |
+Compass Search is free. If it helps you, you can support the work through [GitHub Sponsors](https://github.com/sponsors/nafrucom), and every feature stays free either way.
 
-Çıkış kodları `grep` ile aynıdır: `0` eşleşme var, `1` eşleşme yok, `2` hata oluştu (bir dosya okunamazsa kalanlar yine aranır, kod `2` olur).
+## Licence
 
-### Canlı arama ekranı
+[Apache-2.0](LICENSE). The licences of the included libraries are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 
-`compass-search --interactive [İFADE] [YOL...]` yazdıkça arar. Solda sonuçlar, sağda (dar pencerede altta) dosyanın o kısmı görünür.
-
-| Tuş | İşi |
-|:--|:--|
-| `↑` `↓`, `Ctrl-P` `Ctrl-N`, `PgUp` `PgDn` | Sonuç seçer |
-| `Enter` | Satırı `$VISUAL`, yoksa `$EDITOR`, o da yoksa `vi` ile açar. Kapatınca ekrana dönersiniz |
-| `←` `→` `Home` `End`, `Ctrl-W`, `Ctrl-U` | İfadede gezinir, sözcük veya baştan imlece kadar siler |
-| `Ctrl-R` | Yeniden arar |
-| `Esc`, `Ctrl-C` | Çıkar |
-
-`-i`, `-S`, `-F`, `-t`, `-g`, `-z` gibi arama ve seçim seçenekleri burada da geçerlidir. VS Code türevleri, Helix, Sublime Text ve Zed'e satır kendi yazımlarıyla, diğer düzenleyicilere `+SATIR dosya` olarak verilir.
-
-### Ayar dosyası
-
-Her aramada istediğiniz seçenekleri `~/.config/compass-search/config` dosyasına yazabilirsiniz (`XDG_CONFIG_HOME` tanımlıysa onun altına; `COMPASS_SEARCH_CONFIG` başka bir dosya gösterebilir). Her satır bir seçenektir, `#` ile başlayan satır açıklamadır:
-
-```
-# Değer aynı satırda, = ile yazılır
---smart-case
---glob=!*.min.js
-```
-
-Komut satırı ayar dosyasından üstündür. `--no-config` dosyayı yok sayar; betiklerde kullanmanız yerinde olur. Aranan dizindeki bir ayar dosyası bilerek okunmaz: indirilen bir proje, kendi dosyalarını aramanızdan gizleyebilirdi.
-
-### Kabuk tamamlama
-
-```sh
-compass-search --completions zsh > ~/.zfunc/_compass-search   # fpath içindeki bir dizin
-compass-search --completions bash > ~/.local/share/bash-completion/completions/compass-search
-```
-
-### Standart girdi
-
-Yol olarak `-` verirseniz standart girdi aranır ve sonuçta `<stdin>` adıyla görünür. Tek kaynak buysa sonuçlar satırlar geldikçe yazılır, `-m N` ve `-l` yeterli eşleşmede girdinin bitmesini beklemeden çıkar. Hiç yol vermezseniz `rg` gibi davranır: standart girdi bir boru, yuva (socket) veya dosyaysa o, değilse bulunulan dizin aranır.
-
-Bu kural döngülerde ve bazı otomasyon ortamlarında yanıltıcı olabilir: `while read` döngüsünün listesini program okuyup bitirir, açık kalan bir boru veya yuva ise programı bekletir. Bu yüzden yol verilmeden standart girdi aranacaksa önce stderr'e bir not yazılır. Betiklerde yolu açıkça yazmanız yeterlidir:
-
-```sh
-while read -r ad; do compass-search "$ad" .; done < liste.txt
-```
-
-## Nasıl çalışır
-
-1. **Gezinme** (`walk.rs`): `ignore` kütüphanesi dizinleri birden çok iş parçacığıyla gezer; `.gitignore`, `.ignore`, tür ve desen kurallarını uygular.
-2. **Okuma** (`source.rs`): Dosyanın önce ilk 8 KiB'ı okunur. NUL baytı içeren dosya ikili sayılır ve atlanır. BOM ile başlayan UTF-16 metin UTF-8'e çevrilir, `-z` verildiyse sıkıştırılmış veri ilk baytlarından tanınıp açılır. Standart girdi ise tam satırlardan oluşan parçalar hâlinde aranır (`stream.rs`).
-3. **İfade** (`pattern.rs`): Hız için dosya satır satır değil, tek parça aranır. Bunun doğru olması için ifade, satır sonunu hiç tüketemeyecek biçimde yeniden yazılır: `[^a]` satır sonunu kapsamaz, `\A` satır başı demektir. `-U` verildiğinde bu adım atlanır.
-4. **Satırlar** (`matches.rs`, `lines.rs`, `context.rs`, `headings.rs`): Seçilen satırlar numaralanır, bağlam ve başlık satırları eklenir, çakışan gruplar birleştirilir.
-5. **Biçim** (`render.rs`, `json.rs`): Satırlar metin veya JSON olarak yazılır.
-6. **Çıktı** (`output.rs`): Her dosyanın çıktısı önce bellekte hazırlanır, sonra kilit altında tek seferde yazılır. Dosyalar bu yüzden birbirine karışmaz. Boru kapanırsa (`| head`) arama sessizce biter.
-7. **Canlı ekran** (`interactive/`): Aynı gezinme ve eşleştirmeyi arka planda çalıştırır. Yazmaya ara verince arama başlar, ifade değişince eskisi bırakılır.
-
-Geçersiz UTF-8 baytları aranır ve olduğu gibi yazılır. Terminalde 1000 bayttan uzun satırlar kısaltılır, boruya veya dosyaya her zaman tam satır gider.
-
-## Hız
-
-Ubuntu'nun Linux 6.8 kaynak ağacında (83.558 metin dosyası), 4 çekirdekli bir bulut sanal makinesinde (Intel Xeon 2.10 GHz), dosyalar disk önbelleğindeyken ölçüldü. Karşılaştırılanlar ripgrep 16.0.0 ve GNU grep 3.11. Değerler milisaniye, ortalama ± standart sapma:
-
-| Arama | compass-search | rg | grep | compass-search -j1 | rg -j1 |
-|:--|--:|--:|--:|--:|--:|
-| Düz metin, `EXPORT_SYMBOL_GPL` | 188 ± 7 | 193 ± 7 | 1143 ± 88 | 631 ± 11 | 618 ± 13 |
-| Düzenli ifade, `static\s+int\s+\w+_probe\(` | 229 ± 16 | 221 ± 6 | 1209 ± 30 | 751 ± 4 | 657 ± 32 |
-| Harf ayrımsız, `todo\|fixme` | 236 ± 7 | 231 ± 7 | 2787 ± 144 | 781 ± 14 | 718 ± 53 |
-| Eşleşme yok | 182 ± 6 | 187 ± 12 | 1185 ± 38 | 599 ± 22 | 596 ± 36 |
-
-Sonuçları okurken bilinmesi gerekenler:
-
-- **Bütün çekirdeklerle `rg` ile fark ölçüm gürültüsü düzeyindedir**, "rg'den hızlı" denemez. Tek iş parçacığında düzenli ifade araması `rg`'den yaklaşık %14 yavaş çıktı. İki program da gezinme ve arama için aynı temel kütüphaneleri kullanır; hızın çoğu oradan gelir.
-- `grep` tek iş parçacığı kullanır, bu yüzden adil karşılaştırma `-j1` sütunlarıdır. Ayrıca `.gitignore` bilmediği için 353 dosya fazla arar.
-- Soğuk disk, tek dev dosya ve macOS ölçülmedi.
-
-`rg` ve `hyperfine` kuruluysa ölçümü tekrarlayabilirsiniz:
-
-```sh
-cargo build --release --locked
-scripts/benchmark.sh /kaynak/agaci
-```
-
-### Doğruluk karşılaştırması
-
-Çekirdeğin `kernel/` dizininde 78 seçenek birleşimi denendi: 68'i ripgrep 16.0.0, 10'u GNU grep 3.11 ile. 77'sinde sıralanmış çıktı ve çıkış kodu birebir aynı çıktı. Tek fark, aşağıdaki tabloda bilerek `grep` gibi seçilen `-m N -A M` davranışıdır.
-
-İki programın birbirinden ayrıldığı yerlerde seçilen davranış:
-
-| Durum | Davranış |
-|:--|:--|
-| `-c -o` | `grep` gibi satır sayar (`rg` eşleşme sayar) |
-| `-o` ile boş eşleşme | `grep` gibi yazılmaz, ama çıkış kodu `0` olur |
-| `-m N -A M` | `grep` gibi: sınırdan sonraki eşleşme bağlam satırı olarak görünür |
-| `-o -v` | `rg` gibi satırın tamamı yazılır (`grep` hiçbir şey yazmaz) |
-| `-o` ile bağlam | `rg` gibi bağlam satırları da yazılır |
-| Birden çok `-e` ile `-r` | `$1`, eşleşen ifadenin kendi ilk grubudur (`rg` bütün ifadelerin gruplarını baştan sona numaralar) |
-| `--stats` | `rg` gibi stdout'a yazılır; yazdırılan bayt sayısı ve ayrı arama süresi yoktur |
-
-## Sınırlar
-
-- macOS 27.3, Apple M4 üzerinde testler geçti; arama, okunamayan dosyalar, sembolik bağlar, boru ve yuva girdisi, ayar dosyası ve canlı ekran elle de denendi. Orada seçilen 18 seçenek birleşiminde sıralanmış çıktı ve çıkış kodu ripgrep 15.2.0 ile aynı çıktı. Hız ölçümü macOS'ta yapılmadı. Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Orada `dosya` yolları `\` ile yazılır, ayar dosyası `%USERPROFILE%\.config\compass-search\config` yolundadır.
-- macOS'ta dosya sistemi büyük/küçük harfi ve Unicode yazılışını (tek parça `Ö` ile `O` + iki nokta) ayırmadan dosya açar, ama `-g` desenleri ve `.gitignore` kuralları adları bayt bayt karşılaştırır; `rg` de varsayılan olarak böyledir. `*.log` kuralı `CASE.LOG` dosyasını, tek parça yazılmış `Ö*` deseni de adı ayrık biçimde kayıtlı bir dosyayı kapsamaz. Git ise macOS'taki varsayılan ayarlarıyla ikisini de yok sayar.
-- `--sort path` verilmezse dosyaların sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
-- `--heading-context` dili bilmez, yalnızca girintiye bakar. Girintisiz metinde (örneğin Markdown) başlık bulamaz, C'de sütun başındaki etiketi başlık sanır. `--json` ile birlikte kullanılamaz.
-- `-U`; `-v`, `-o`, `-c`, `-m`, `-r`, `--vimgrep`, `--stats` ve `--json` ile birlikte kullanılamaz. `rg` bu birleşimlerde satır yerine eşleşme sayar, aynı davranış programı belirgin biçimde büyütürdü.
-- `-r`, `--json` ile birlikte kullanılamaz. `--stats` de `--json` ve `--files` ile birlikte kullanılamaz.
-- `--json` çıktısında `rg`'nin istatistikleri (`stats` alanı ve `summary` iletisi) yok. Satır kısaltma ve renk JSON'a uygulanmaz.
-- Standart girdi `-U`, `-z`, `--heading-context`, UTF-16 metin veya başka yollarla birlikte verildiğinde sonuna kadar okunduktan sonra aranır. İkili veri gelirse not yazılır ve arama orada biter.
-- Dosyalar belleğe bütün olarak alınır. 512 MiB'tan büyük metin dosyası veya açılınca bu sınırı aşan sıkıştırılmış dosya aranmaz, uyarı yazılır ve çıkış kodu `2` olur.
-- UTF-16 yalnızca BOM ile başlıyorsa tanınır, yoksa NUL baytları yüzünden ikili sayılır. İkili dosyalar uyarı vermeden atlanır.
-- `$` satır sonunu `\n` sayar. Windows satır sonlu (`\r\n`) dosyalarda `metin$` eşleşmez, `metin\r?$` yazabilirsiniz; `rg` de varsayılan olarak böyledir.
-- `-z` yalnızca gzip ve Zstandard tanır; bzip2, xz ve zip açılmaz, tar arşivi tek bir ikili dosya sayılır.
-- Değişiklik zamanı ve boyut süzgeçleri dosya sisteminin bildirdiği değerlere güvenir; zamanı okunamayan dosya aranır.
-- Canlı ekran en çok 10.000 sonuç gösterir; sınır aşılırsa bunların hangileri olacağı değişebilir. Önizleme 150 satır öncesini ve sonrasını kapsar. `-e`, `-f`, `-U`, `-o`, `-r` ve çıktı biçimi seçenekleriyle birlikte kullanılamaz.
-- Canlı ekran Linux'ta `tmux` içinde `vim` ile, macOS'ta sahte terminalde (pty) `vi` ve sahte bir düzenleyiciyle denendi; Terminal.app veya iTerm2 penceresinde denenmedi. Diğer düzenleyicilerin komut satırları yalnızca birim testiyle denetlendi, düzenleyiciler çalıştırılmadı. `$VISUAL` ve `$EDITOR` boşluklardan bölünür, tırnak tanınmaz; yolunda boşluk olan bir düzenleyici (örneğin `Sublime Text.app` içindeki `subl`) için `PATH` içinde boşluksuz bir ad kullanabilirsiniz.
-- `--hyperlink` çıktısı baytları üzerinden test edildi, gerçek bir terminalde tıklanarak denenmedi. Tamamlama betiklerinden bash'inki ve macOS'ta zsh'inki çalıştırıldı, diğerleri denenmedi.
-- `.gitignore`, Git deposu olmasa da geçerlidir ve üst dizinlerdekiler de okunur; depo içindeki aramada deponun üstündeki kurallar uygulanmaz. Ev dizininizde her şeyi yok sayan bir `.gitignore` varsa depo dışındaki aramalarda `--no-ignore` gerekebilir.
-- Sembolik bağlar yalnızca komut satırında adı verilirse izlenir. `--hidden`, `.git` dizinini de arar.
-- Satırlar terminale olduğu gibi yazılır; dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi temizlenmez. Canlı ekranda temizlenir.
-
-## Geliştirme
-
-```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-```
-
-Birim testleri `src/<modül>/tests.rs` içinde, programı gerçekten çalıştıran testler `tests/end_to_end/` altındadır.
-
-Paket hazırlama ve yayın adımları [docs/YAYIN.md](docs/YAYIN.md) dosyasındadır.
-
-## Lisans
-
-[Apache-2.0](LICENSE). Paketler, [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasında listelenen kütüphaneleri de içerir. Güvenlik sorunlarını nasıl bildireceğiniz [SECURITY.md](SECURITY.md) dosyasındadır. Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.
+Made by [Nafru](https://nafru.com). For anything else, use the [contact page](https://nafru.com/en/contact).
