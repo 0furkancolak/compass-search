@@ -144,14 +144,12 @@ while read -r name; do compass-search "$name" .; done < list.txt
 
 ## Installing from an archive
 
-Download the archive for your system from the [Releases](https://github.com/0furkancolak/compass-search/releases) page, unpack it and put the program in a directory on your `PATH`:
+On macOS, `brew install 0furkancolak/tap/compass-search` installs the program. On Windows, the `-setup.exe` or Scoop does. For Linux the [Releases](https://github.com/0furkancolak/compass-search/releases) page also has a `.tar.gz`. Unpack it and put the program in a directory on your `PATH`:
 
 ```sh
-tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # on macOS: unzip compass-search-*.zip
+tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
-
-If macOS has no `/usr/local/bin` yet, create it first with `sudo mkdir -p /usr/local/bin`.
 
 ## How it works
 

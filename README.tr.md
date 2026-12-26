@@ -55,10 +55,9 @@ scoop install compass-search
 
 | Sistem | Dosya |
 | --- | --- |
-| Windows (x86_64) | `-setup.exe`, yalnızca sizin kullanıcınız için kurar ve programı `PATH` değerine ekler, ya da `.zip` |
+| Windows (x86_64) | `-setup.exe`, yalnızca sizin kullanıcınız için kurar ve programı `PATH` değerine ekler |
 | Debian ve Ubuntu (x86_64) | `.deb` |
 | Diğer Linux sistemleri (x86_64) | `.tar.gz` |
-| macOS (Apple Silicon ve Intel) | `.zip` |
 
 Mac paketi imzalı ve Apple onaylıdır. Windows dosyaları imzasızdır, elle indirdiğiniz dosyayı ilk açışınızda Windows uyarır. İndirdiğiniz dosyanın bozulmadığını aynı sayfadaki `SHA256SUMS` ile denetleyebilirsiniz.
 

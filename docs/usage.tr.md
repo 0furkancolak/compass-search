@@ -144,14 +144,12 @@ while read -r ad; do compass-search "$ad" .; done < liste.txt
 
 ## Arşivden kurulum
 
-[Releases](https://github.com/0furkancolak/compass-search/releases) sayfasından sisteminize uygun arşivi indirip açabilir, programı `PATH` içindeki bir dizine koyabilirsiniz:
+macOS'ta program `brew install 0furkancolak/tap/compass-search` ile, Windows'ta `-setup.exe` veya Scoop ile kurulabilir. Linux için [Releases](https://github.com/0furkancolak/compass-search/releases) sayfasında `.tar.gz` de vardır. Arşivi açıp programı `PATH` içindeki bir dizine koyabilirsiniz:
 
 ```sh
-tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # macOS'ta: unzip compass-search-*.zip
+tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
-
-macOS'ta `/usr/local/bin` dizini yoksa önce `sudo mkdir -p /usr/local/bin` ile oluşturabilirsiniz.
 
 ## Nasıl çalışır
 
