@@ -74,4 +74,4 @@ On the Linux 6.8 source tree with four cores, the speed is equal to `rg` within 
 
 ## Licence
 
-[MIT](LICENSE). The packages also contain the libraries listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Security problems: see [SECURITY.md](SECURITY.md).
+[Apache-2.0](LICENSE). The packages also contain the libraries listed in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt). Security problems: see [SECURITY.md](SECURITY.md).

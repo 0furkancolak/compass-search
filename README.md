@@ -268,4 +268,4 @@ Paket hazırlama ve yayın adımları [docs/YAYIN.md](docs/YAYIN.md) dosyasında
 
 ## Lisans
 
-[MIT](LICENSE). Paketler, [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasında listelenen kütüphaneleri de içerir. Güvenlik sorunlarını nasıl bildireceğiniz [SECURITY.md](SECURITY.md) dosyasındadır. Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.
+[Apache-2.0](LICENSE). Paketler, [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) dosyasında listelenen kütüphaneleri de içerir. Güvenlik sorunlarını nasıl bildireceğiniz [SECURITY.md](SECURITY.md) dosyasındadır. Sürümlerdeki değişiklikler [CHANGELOG.md](CHANGELOG.md) dosyasına yazılır.

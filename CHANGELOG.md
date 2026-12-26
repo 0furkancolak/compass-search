@@ -1,7 +1,8 @@
 # Değişiklikler
 
-## 0.1.2
+## 0.2.0
 
+- Lisans MIT yerine Apache-2.0
 - Windows için kurulum programı, Debian ve Ubuntu için `.deb` paketi
 
 ## 0.1.1
