@@ -132,9 +132,11 @@ fn an_endless_input_ends_with_the_last_wanted_line() {
 #[test]
 fn separators_in_streamed_output_are_those_of_a_file() {
     let text = b"x\n2\n3\n4\nx\nx\n7\n8\n9\nx";
-    let workspace = Workspace::new(&[("<stdin>", std::str::from_utf8(text).unwrap())]);
+    // Windows forbids `<` and `>` in the name of a file, so the names are made equal after the search.
+    let workspace = Workspace::new(&[("copy", std::str::from_utf8(text).unwrap())]);
     for options in [&["-C1"][..], &["-A2"], &["-B9"], &["-c"], &["-v", "-m2"], &["--json", "-A1"]] {
-        let from_file = workspace.search(&[options, &["x", "<stdin>"]].concat()).text();
+        let from_file = workspace.search(&[options, &["x", "copy"]].concat()).text();
+        let from_file = from_file.replace("copy", "<stdin>");
         assert_eq!(workspace.search_input(&[options, &["x", "-"]].concat(), text).text(), from_file);
     }
 }

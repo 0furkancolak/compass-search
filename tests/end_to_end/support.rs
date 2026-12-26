@@ -66,9 +66,14 @@ pub struct SearchResult {
 }
 
 impl SearchResult {
+    /// What the program wrote, unchanged.
+    pub fn exact_text(&self) -> String {
+        String::from_utf8(self.stdout.clone()).unwrap()
+    }
+
     /// Windows writes `\` between folders. The tests expect `/` everywhere.
     pub fn text(&self) -> String {
-        let text = String::from_utf8(self.stdout.clone()).unwrap();
+        let text = self.exact_text();
         if cfg!(windows) { text.replace('\\', "/") } else { text }
     }
 

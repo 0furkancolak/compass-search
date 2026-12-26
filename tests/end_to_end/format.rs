@@ -77,8 +77,14 @@ fn stats_follow_the_output() {
 fn paths_become_links_when_colour_is_on() {
     let workspace = Workspace::new(&[("a b%ş", "x\n")]);
     let root = workspace.path().canonicalize().unwrap();
-    let linked = workspace.search(&["--hyperlink", "--color=always", "-l", "x"]).text();
-    let expected = format!("\x1b]8;;file://{}/a%20b%25%C5%9F\x1b\\", root.display());
+    let linked = workspace.search(&["--hyperlink", "--color=always", "-l", "x"]).exact_text();
+    let folder = if cfg!(windows) {
+        let without_prefix = root.to_str().unwrap().trim_start_matches(r"\\?\").replace('\\', "/");
+        format!("/{without_prefix}")
+    } else {
+        root.to_str().unwrap().to_owned()
+    };
+    let expected = format!("\x1b]8;;file://{folder}/a%20b%25%C5%9F\x1b\\");
     assert!(linked.starts_with(&expected), "{linked:?}");
     assert!(linked.ends_with("\x1b]8;;\x1b\\\n"), "{linked:?}");
     assert_eq!(workspace.search(&["--hyperlink", "-l", "x"]).text(), "a b%ş\n");

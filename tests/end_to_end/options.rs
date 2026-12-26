@@ -132,7 +132,8 @@ fn globs_apply_to_each_path_when_they_are_written_differently() {
     let absolute = workspace.path().join("tests");
     let search = |glob| workspace.search(&["-l", "-g", glob, "x", "src", absolute.to_str().unwrap()]);
     assert_eq!(search("!tests/**").text(), "src/b.rs\n");
-    assert_eq!(search("tests/**").text(), format!("{}/a.rs\n", absolute.display()));
+    let written_path = absolute.to_str().unwrap().replace('\\', "/");
+    assert_eq!(search("tests/**").text(), format!("{written_path}/a.rs\n"));
 }
 
 #[test]

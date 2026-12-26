@@ -15,7 +15,7 @@ fn prints_one_message_per_line() {
         r#"{"type":"end","data":{"path":{"text":"a"},"binary_offset":null}}"#,
         "\n",
     );
-    assert_eq!(workspace.search(&["--json", "-B1", "--color=always", "foo"]).text(), expected);
+    assert_eq!(workspace.search(&["--json", "-B1", "--color=always", "foo"]).exact_text(), expected);
 }
 
 #[test]
