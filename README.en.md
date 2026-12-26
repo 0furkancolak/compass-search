@@ -23,6 +23,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install compass-search
 ```
 
+Installers are on [the page of the latest release](https://github.com/0furkancolak/compass-search/releases/latest): `-setup.exe` for Windows, `.deb` for Debian and Ubuntu. The Windows file is not signed, so Windows warns when it is opened.
+
 From a package: download the archive for your system from the [Releases](https://github.com/0furkancolak/compass-search/releases) page, unpack it, and put the program in a directory on your `PATH`:
 
 ```sh

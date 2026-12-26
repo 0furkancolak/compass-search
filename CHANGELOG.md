@@ -1,5 +1,9 @@
 # Değişiklikler
 
+## 0.1.2
+
+- Windows için kurulum programı, Debian ve Ubuntu için `.deb` paketi
+
 ## 0.1.1
 
 - Mac paketi Intel işlemcili Mac'lerde de çalışır

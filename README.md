@@ -21,6 +21,8 @@ scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
 scoop install compass-search
 ```
 
+Kurulum dosyaları [son sürümün sayfasında](https://github.com/0furkancolak/compass-search/releases/latest): Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`. Windows dosyası imzasız olduğu için ilk açılışta uyarı çıkar.
+
 **Paketten:** [Releases](https://github.com/0furkancolak/compass-search/releases) sayfasından sisteminize uygun arşivi indirip açabilir, programı `PATH` içindeki bir dizine koyabilirsiniz:
 
 ```sh
