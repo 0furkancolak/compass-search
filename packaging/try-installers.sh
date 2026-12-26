@@ -39,7 +39,11 @@ case "$(uname)" in
             MSYS2_ARG_CONV_EXCL='*' "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         done
         "$installed/$name.exe" --version | grep -F "$version"
-        test "$(user_path | tr ';' '\n' | grep -ciF "Programs\\$name")" = 1
+        user_path | tr -d '\r' | tr ';' '\n' > path.txt
+        echo "PATH of the user after the installation:"
+        cat path.txt
+        test "$(grep -cixF "$(cygpath -w "$installed")" path.txt)" = 1
+        rm path.txt
         MSYS2_ARG_CONV_EXCL='*' "$installed/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         # The uninstaller goes on in a copy of itself after it returns.
         for _ in $(seq 30); do
