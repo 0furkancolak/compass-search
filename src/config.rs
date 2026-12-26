@@ -28,8 +28,9 @@ pub fn read() -> Result<Option<Config>, Box<dyn Error>> {
     let variable = |name| env::var_os(name).filter(|value| !value.is_empty());
     let named_path = variable(PATH_VARIABLE).map(PathBuf::from);
     let is_named = named_path.is_some();
-    let Some(path) = named_path.or_else(|| default_path(variable("XDG_CONFIG_HOME"), variable("HOME")))
-    else {
+    let Some(path) = named_path.or_else(|| {
+        default_path(variable("XDG_CONFIG_HOME"), variable("HOME").or_else(|| variable("USERPROFILE")))
+    }) else {
         return Ok(None);
     };
 

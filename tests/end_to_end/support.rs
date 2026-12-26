@@ -66,8 +66,10 @@ pub struct SearchResult {
 }
 
 impl SearchResult {
+    /// Windows writes `\` between folders. The tests expect `/` everywhere.
     pub fn text(&self) -> String {
-        String::from_utf8(self.stdout.clone()).unwrap()
+        let text = String::from_utf8(self.stdout.clone()).unwrap();
+        if cfg!(windows) { text.replace('\\', "/") } else { text }
     }
 
     /// Files are printed in any order, so tests compare sorted lines.

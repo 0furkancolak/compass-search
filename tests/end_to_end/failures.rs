@@ -1,8 +1,9 @@
 //! Exit codes, damaged input and interrupted output.
 
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::support::{Workspace, wait_for_exit};
 
@@ -49,7 +50,9 @@ fn wrong_usage_is_explained_and_exits_with_2() {
 #[test]
 fn an_unreadable_path_does_not_stop_the_others() {
     let workspace = Workspace::new(&[("a", "x\n")]);
+    #[cfg(unix)]
     symlink("loop", workspace.path().join("loop")).unwrap();
+    // Without the link, this name is missing too.
     for unreadable in ["missing", "loop"] {
         let result = workspace.search(&["x", unreadable, "a"]);
         assert_eq!((result.code, result.text().as_str()), (Some(2), "a:1:x\n"));
@@ -99,10 +102,11 @@ fn a_closed_pipe_ends_the_search_quietly() {
     assert_eq!((result.code, result.stderr.as_str()), (Some(0), ""));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_named_pipe_in_the_tree_does_not_block_the_search() {
     let workspace = Workspace::new(&[("a", "x\n")]);
-    let status = Command::new("mkfifo").arg(workspace.path().join("pipe")).status().unwrap();
+    let status = std::process::Command::new("mkfifo").arg(workspace.path().join("pipe")).status().unwrap();
     assert!(status.success());
 
     let child = workspace.command(&["x"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
@@ -110,6 +114,7 @@ fn a_named_pipe_in_the_tree_does_not_block_the_search() {
     assert_eq!((result.code, result.text().as_str()), (Some(0), "a:1:x\n"));
 }
 
+#[cfg(unix)]
 #[test]
 fn links_are_followed_only_when_named() {
     let workspace = Workspace::new(&[("real/a", "x\n")]);

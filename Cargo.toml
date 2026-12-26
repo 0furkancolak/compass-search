@@ -1,6 +1,6 @@
 [package]
 name = "compass-search"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/0furkancolak/compass-search"
@@ -20,6 +20,9 @@ ratatui = { version = "0.30.2", default-features = false, features = ["crossterm
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
 ruzstd = "0.9.1"
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1.11"
 
 [dev-dependencies]
 tempfile = "3.27.0"

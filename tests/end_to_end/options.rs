@@ -1,5 +1,6 @@
 //! What is searched and what is printed.
 
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
@@ -90,8 +91,10 @@ fn type_and_glob_filters_select_files() {
 #[test]
 fn globs_are_relative_to_the_current_directory_however_a_path_is_written() {
     let workspace = Workspace::new(&[("proj/src/b.rs", "x"), ("proj/tests/a.rs", "x")]);
+    #[cfg(unix)]
     symlink("proj", workspace.path().join("link")).unwrap();
     let absolute = workspace.path().join("proj");
+    #[cfg(unix)]
     let linked = workspace.path().join("link");
     let above = workspace.path();
     let roots = [
@@ -100,9 +103,11 @@ fn globs_are_relative_to_the_current_directory_however_a_path_is_written() {
         Path::new("src/.."),
         Path::new("../proj"),
         Path::new("./../proj/"),
+        #[cfg(unix)]
         Path::new("../link"),
         Path::new(".."),
         &absolute,
+        #[cfg(unix)]
         &linked,
         above,
     ];
@@ -114,7 +119,7 @@ fn globs_are_relative_to_the_current_directory_however_a_path_is_written() {
                 .arg(root)
                 .output()
                 .unwrap();
-            let found = String::from_utf8(output.stdout).unwrap();
+            let found = String::from_utf8(output.stdout).unwrap().replace('\\', "/");
             let names: Vec<_> = found.lines().collect();
             assert!(matches!(names[..], [name] if name.ends_with("src/b.rs")), "{root:?} {glob}: {names:?}");
         }

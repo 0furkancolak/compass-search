@@ -10,6 +10,19 @@ The [Turkish README](README.md) is the full documentation. `compass-search --hel
 
 ## Install
 
+**macOS and Linux**, with [Homebrew](https://brew.sh). The Mac package runs on Apple Silicon and Intel:
+
+```sh
+brew install 0furkancolak/tap/compass-search
+```
+
+**Windows**, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install compass-search
+```
+
 From a package: download the archive for your system from the [Releases](https://github.com/0furkancolak/compass-search/releases) page, unpack it, and put the program in a directory on your `PATH`:
 
 ```sh
@@ -17,7 +30,7 @@ tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # on macOS: unzip c
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
 
-If macOS has no `/usr/local/bin` yet, you can create it with `sudo mkdir -p /usr/local/bin`. If the macOS package is not signed with an Apple certificate, macOS blocks the downloaded program. After checking its `SHA256SUMS` entry, you can allow it with `xattr -d com.apple.quarantine /usr/local/bin/compass-search`.
+If macOS has no `/usr/local/bin` yet, you can create it with `sudo mkdir -p /usr/local/bin`. The Mac package is signed and approved by Apple. The Windows package is not signed, so Windows warns when a copy downloaded by hand is opened.
 
 From source, with Rust 1.88 or newer:
 
@@ -48,7 +61,7 @@ On the Linux 6.8 source tree with four cores, the speed is equal to `rg` within 
 
 ## Limits
 
-- It was developed on Linux. On macOS 27.3, Apple M4, the tests pass and searching, the settings file, zsh completion and the interactive screen (in a pseudo terminal, with `vi`) were tried. Not tried there: a Terminal.app or iTerm2 window, clicking the links of `--hyperlink`, and a speed measurement. Windows is not supported.
+- It was developed on Linux. On macOS 27.3, Apple M4, the tests pass and searching, the settings file, zsh completion and the interactive screen (in a pseudo terminal, with `vi`) were tried. Not tried there: a Terminal.app or iTerm2 window, clicking the links of `--hyperlink`, and a speed measurement. On Windows the tests run on a Windows Server 2022 machine of GitHub, but nobody has used it by hand. Paths are written with `\` there, and the settings file is `%USERPROFILE%\.config\compass-search\config`.
 - Globs and `.gitignore` rules compare names byte by byte, as `rg` does by default. On macOS, `*.log` does not cover `CASE.LOG`, and a composed `Ö*` does not cover a name stored in decomposed form, although Git ignores both there with its default settings.
 - `$VISUAL` and `$EDITOR` are split at spaces and quotes are not understood, so an editor whose path contains a space needs a name on the `PATH`.
 - Files are read into memory. Text over 512 MiB, also after unpacking, is skipped with an error.

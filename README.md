@@ -8,6 +8,19 @@ Dosyalarda paralel arama yapar (küçük ripgrep). Düzenli ifade veya düz meti
 
 ## Kurulum
 
+**macOS ve Linux**, [Homebrew](https://brew.sh) ile. Mac paketi Apple Silicon ve Intel işlemcide çalışır:
+
+```sh
+brew install 0furkancolak/tap/compass-search
+```
+
+**Windows**, [Scoop](https://scoop.sh) ile:
+
+```powershell
+scoop bucket add 0furkancolak https://github.com/0furkancolak/scoop-bucket
+scoop install compass-search
+```
+
 **Paketten:** [Releases](https://github.com/0furkancolak/compass-search/releases) sayfasından sisteminize uygun arşivi indirip açabilir, programı `PATH` içindeki bir dizine koyabilirsiniz:
 
 ```sh
@@ -15,7 +28,7 @@ tar -xzf compass-search-*-x86_64-unknown-linux-gnu.tar.gz    # macOS'ta: unzip c
 sudo install compass-search-*/compass-search /usr/local/bin/
 ```
 
-macOS'ta `/usr/local/bin` dizini yoksa önce `sudo mkdir -p /usr/local/bin` ile oluşturabilirsiniz. macOS paketi Apple sertifikasıyla imzalanmadıysa macOS indirilen programı engeller. `SHA256SUMS` değerini denetledikten sonra `xattr -d com.apple.quarantine /usr/local/bin/compass-search` ile izin verebilirsiniz.
+macOS'ta `/usr/local/bin` dizini yoksa önce `sudo mkdir -p /usr/local/bin` ile oluşturabilirsiniz. Mac paketi imzalı ve Apple onaylıdır. Windows paketi imzasızdır, elle indirilirse Windows ilk açılışta uyarır.
 
 **Kaynaktan:** Rust 1.88 veya üstü gerekir:
 
@@ -219,7 +232,7 @@ scripts/benchmark.sh /kaynak/agaci
 
 ## Sınırlar
 
-- macOS 27.3, Apple M4 üzerinde testler geçti; arama, okunamayan dosyalar, sembolik bağlar, boru ve yuva girdisi, ayar dosyası ve canlı ekran elle de denendi. Orada seçilen 18 seçenek birleşiminde sıralanmış çıktı ve çıkış kodu ripgrep 15.2.0 ile aynı çıktı. Hız ölçümü macOS'ta yapılmadı. Windows hedeflenmedi.
+- macOS 27.3, Apple M4 üzerinde testler geçti; arama, okunamayan dosyalar, sembolik bağlar, boru ve yuva girdisi, ayar dosyası ve canlı ekran elle de denendi. Orada seçilen 18 seçenek birleşiminde sıralanmış çıktı ve çıkış kodu ripgrep 15.2.0 ile aynı çıktı. Hız ölçümü macOS'ta yapılmadı. Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Orada `dosya` yolları `\` ile yazılır, ayar dosyası `%USERPROFILE%\.config\compass-search\config` yolundadır.
 - macOS'ta dosya sistemi büyük/küçük harfi ve Unicode yazılışını (tek parça `Ö` ile `O` + iki nokta) ayırmadan dosya açar, ama `-g` desenleri ve `.gitignore` kuralları adları bayt bayt karşılaştırır; `rg` de varsayılan olarak böyledir. `*.log` kuralı `CASE.LOG` dosyasını, tek parça yazılmış `Ö*` deseni de adı ayrık biçimde kayıtlı bir dosyayı kapsamaz. Git ise macOS'taki varsayılan ayarlarıyla ikisini de yok sayar.
 - `--sort path` verilmezse dosyaların sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
 - `--heading-context` dili bilmez, yalnızca girintiye bakar. Girintisiz metinde (örneğin Markdown) başlık bulamaz, C'de sütun başındaki etiketi başlık sanır. `--json` ile birlikte kullanılamaz.

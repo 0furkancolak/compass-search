@@ -2,8 +2,6 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
-use std::os::fd::OwnedFd;
-use std::os::unix::net::UnixStream;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -36,9 +34,13 @@ fn redirected_input_is_searched_with_a_note_when_no_path_is_given() {
     }
 }
 
+#[cfg(unix)]
 /// Node.js, for example, gives a socket to the programs it starts.
 #[test]
 fn a_socket_on_standard_input_is_searched() {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
     let workspace = Workspace::new(&[("a", "x in a\n")]);
     let (mut sender, receiver) = UnixStream::pair().unwrap();
     sender.write_all(b"x in socket\n").unwrap();
