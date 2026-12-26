@@ -18,7 +18,13 @@ fn the_default_path_follows_the_xdg_rules() {
     let path = |config_home: Option<&str>, home: Option<&str>| {
         default_path(config_home.map(Into::into), home.map(Into::into))
     };
-    assert_eq!(path(Some("/c"), Some("/h")), Some("/c/compass-search/config".into()));
+    // On Windows a path without a drive is not absolute.
+    let (named, expected) = if cfg!(windows) {
+        ("C:/c", "C:/c/compass-search/config")
+    } else {
+        ("/c", "/c/compass-search/config")
+    };
+    assert_eq!(path(Some(named), Some("/h")), Some(expected.into()));
     assert_eq!(path(Some("relative"), Some("/h")), Some("/h/.config/compass-search/config".into()));
     assert_eq!(path(None, None), None);
 }
