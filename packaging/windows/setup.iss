@@ -1,12 +1,13 @@
 ; The setup program for Windows, built with Inno Setup by packaging/installers.sh.
 ; It installs for the current user, so Windows does not ask for an administrator.
 #define Name GetEnv("APP_NAME")
+#define DisplayName GetEnv("APP_DISPLAY_NAME")
 #define Version GetEnv("APP_VERSION")
 #define Folder GetEnv("APP_FOLDER")
 
 [Setup]
 AppId=0furkancolak.{#Name}
-AppName={#Name}
+AppName={#DisplayName}
 AppVersion={#Version}
 AppPublisher=Nafru
 AppPublisherURL=https://{#Name}.nafru.com/en/
@@ -19,7 +20,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
-LicenseFile=LICENSE
+LicenseFile={#GetEnv("APP_LICENCE")}
 SetupIconFile=packaging\windows\icon.ico
 UninstallDisplayIcon={app}\icon.ico
 WizardStyle=modern
@@ -38,7 +39,7 @@ Source: "packaging\windows\icon.ico"; DestDir: "{app}"
 
 #if GetEnv("APP_WINDOW") != ""
 [Icons]
-Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Name}.exe"; Parameters: "--gui"; IconFilename: "{app}\icon.ico"
+Name: "{autoprograms}\{#DisplayName}"; Filename: "{app}\{#Name}.exe"; Parameters: "{#GetEnv("APP_ARGUMENTS")}"; IconFilename: "{app}\icon.ico"
 #endif
 
 [Code]

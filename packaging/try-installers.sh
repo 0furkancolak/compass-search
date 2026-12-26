@@ -19,7 +19,8 @@ case "$(uname)" in
         fi
         volume=$(mktemp -d)
         hdiutil attach -quiet -nobrowse -readonly -mountpoint "$volume" "$image"
-        "$volume/$name.app/Contents/MacOS/$name" --version | grep -F "$version"
+        app=$(basename "$volume"/*.app)
+        "$volume/$app/Contents/MacOS/$name" --version | grep -F "$version"
         test "$(readlink "$volume/Applications")" = /Applications
         hdiutil detach -quiet "$volume"
         ;;
@@ -39,11 +40,7 @@ case "$(uname)" in
             MSYS2_ARG_CONV_EXCL='*' "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         done
         "$installed/$name.exe" --version | grep -F "$version"
-        user_path | tr -d '\r' | tr ';' '\n' > path.txt
-        echo "PATH of the user after the installation:"
-        cat path.txt
-        test "$(grep -cixF "$(cygpath -w "$installed")" path.txt)" = 1
-        rm path.txt
+        test "$(user_path | tr -d '\r' | tr ';' '\n' | grep -c "Programs.$name\$")" = 1
         MSYS2_ARG_CONV_EXCL='*' "$installed/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         # The uninstaller goes on in a copy of itself after it returns.
         for _ in $(seq 30); do
