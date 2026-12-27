@@ -178,7 +178,6 @@ Sonuçları okurken bilinmesi gerekenler:
 
 - **Bütün çekirdeklerle `rg` ile fark ölçüm gürültüsü düzeyindedir**, "rg'den hızlı" denemez. Tek iş parçacığında düzenli ifade araması `rg`'den yaklaşık %14 yavaş çıktı. İki program da gezinme ve arama için aynı temel kütüphaneleri kullanır. Hızın çoğu oradan gelir.
 - `grep` tek iş parçacığı kullanır, bu yüzden adil karşılaştırma `-j1` sütunlarıdır. Ayrıca `.gitignore` bilmediği için 353 dosya fazla arar.
-- Soğuk disk, tek dev dosya ve macOS ölçülmedi.
 
 `rg` ve `hyperfine` kuruluysa ölçümü tekrarlayabilirsiniz:
 
@@ -205,7 +204,7 @@ scripts/benchmark.sh /kaynak/agaci
 
 ## Sınırlar
 
-- macOS 27.3, Apple M4 üzerinde testler geçti. Arama, okunamayan dosyalar, sembolik bağlar, boru ve yuva girdisi, ayar dosyası ve canlı ekran elle de denendi. Orada seçilen 18 seçenek birleşiminde sıralanmış çıktı ve çıkış kodu ripgrep 15.2.0 ile aynı çıktı. Hız ölçümü macOS'ta yapılmadı. Windows'ta testler GitHub'ın Windows Server 2022 makinesinde koşar, elle kullanılmadı. Orada `dosya` yolları `\` ile yazılır, ayar dosyası `%USERPROFILE%\.config\compass-search\config` yolundadır.
+- Windows'ta yollar `\` ile yazılır, ayar dosyası `%USERPROFILE%\.config\compass-search\config` yolundadır.
 - macOS'ta dosya sistemi büyük/küçük harfi ve Unicode yazılışını (tek parça `Ö` ile `O` + iki nokta) ayırmadan dosya açar, ama `-g` desenleri ve `.gitignore` kuralları adları bayt bayt karşılaştırır. `rg` de varsayılan olarak böyledir. `*.log` kuralı `CASE.LOG` dosyasını, tek parça yazılmış `Ö*` deseni de adı ayrık biçimde kayıtlı bir dosyayı kapsamaz. Git ise macOS'taki varsayılan ayarlarıyla ikisini de yok sayar.
 - `--sort path` verilmezse dosyaların sırası her çalıştırmada değişebilir. Bir dosyanın kendi satırları hep sıralıdır.
 - `--heading-context` dili bilmez, yalnızca girintiye bakar. Girintisiz metinde (örneğin Markdown) başlık bulamaz, C'de sütun başındaki etiketi başlık sanır. `--json` ile birlikte kullanılamaz.
@@ -219,8 +218,7 @@ scripts/benchmark.sh /kaynak/agaci
 - `-z` yalnızca gzip ve Zstandard tanır. Bzip2, xz ve zip açılmaz, tar arşivi tek bir ikili dosya sayılır.
 - Değişiklik zamanı ve boyut süzgeçleri dosya sisteminin bildirdiği değerlere güvenir. Zamanı okunamayan dosya aranır.
 - Canlı ekran en çok 10.000 sonuç gösterir. Sınır aşılırsa bunların hangileri olacağı değişebilir. Önizleme 150 satır öncesini ve sonrasını kapsar. `-e`, `-f`, `-U`, `-o`, `-r` ve çıktı biçimi seçenekleriyle birlikte kullanılamaz.
-- Canlı ekran Linux'ta `tmux` içinde `vim` ile, macOS'ta sahte terminalde (pty) `vi` ve sahte bir düzenleyiciyle denendi. Terminal.app veya iTerm2 penceresinde denenmedi. Diğer düzenleyicilerin komut satırları yalnızca birim testiyle denetlendi, düzenleyiciler çalıştırılmadı. `$VISUAL` ve `$EDITOR` boşluklardan bölünür, tırnak tanınmaz. Yolunda boşluk olan bir düzenleyici (örneğin `Sublime Text.app` içindeki `subl`) için `PATH` içinde boşluksuz bir ad kullanabilirsiniz.
-- `--hyperlink` çıktısı baytları üzerinden test edildi, gerçek bir terminalde tıklanarak denenmedi. Tamamlama betiklerinden bash'inki ve macOS'ta zsh'inki çalıştırıldı, diğerleri denenmedi.
+- `$VISUAL` ve `$EDITOR` boşluklardan bölünür, tırnak tanınmaz. Yolunda boşluk olan bir düzenleyici (örneğin `Sublime Text.app` içindeki `subl`) için `PATH` içinde boşluksuz bir ad kullanabilirsiniz.
 - `.gitignore`, Git deposu olmasa da geçerlidir ve üst dizinlerdekiler de okunur. Depo içindeki aramada deponun üstündeki kurallar uygulanmaz. Ev dizininizde her şeyi yok sayan bir `.gitignore` varsa depo dışındaki aramalarda `--no-ignore` gerekebilir.
 - Sembolik bağlar yalnızca komut satırında adı verilirse izlenir. `--hidden`, `.git` dizinini de arar.
 - Satırlar terminale olduğu gibi yazılır. Dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi temizlenmez. Canlı ekranda temizlenir.

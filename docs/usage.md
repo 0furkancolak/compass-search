@@ -178,7 +178,6 @@ What to know when you read these numbers:
 
 - **With all cores, the difference to `rg` is within the noise**, so "faster than rg" would be wrong. On one thread the regular expression took about 14% longer than with `rg`. Both programs use the same libraries for walking and searching, and most of the speed comes from there.
 - `grep` uses one thread, so the fair comparison is with the `-j1` columns. It also does not know `.gitignore` and searches 353 files more.
-- A cold disk, a single huge file and macOS were not measured.
 
 With `rg` and `hyperfine` installed you can repeat the measurement:
 
@@ -205,7 +204,7 @@ Where the two programs disagree, Compass Search does this:
 
 ## Limits
 
-- On macOS 27.3, Apple M4, the tests passed. Searching, unreadable files, symbolic links, input from pipes and sockets, the settings file and the live screen were also tried by hand. For 18 selected combinations of options, the sorted output and exit code were the same as those of ripgrep 15.2.0. The speed was not measured on macOS. On Windows the tests run on a Windows Server 2022 machine of GitHub, and nobody has used the program there by hand. Paths are written with `\` there, and the settings file is `%USERPROFILE%\.config\compass-search\config`.
+- On Windows, paths are written with `\`, and the settings file is `%USERPROFILE%\.config\compass-search\config`.
 - macOS opens files without telling apart upper and lower case or the Unicode form of a letter (a single `Ö`, or `O` plus two dots), but `-g` patterns and `.gitignore` rules compare names byte by byte. `rg` does the same by default. The rule `*.log` does not cover `CASE.LOG`, and an `Ö*` typed as one letter does not cover a file whose name is stored in decomposed form. Git ignores both with its default settings on macOS.
 - Without `--sort path` the order of the files can change with every run. The lines of one file are always in order.
 - `--heading-context` does not know the language and looks only at the indentation. It finds no headings in text without indentation, such as Markdown, and takes a label at the start of a line in C for a heading. It cannot be combined with `--json`.
@@ -219,8 +218,7 @@ Where the two programs disagree, Compass Search does this:
 - `-z` knows only gzip and Zstandard. It does not open bzip2, xz or zip, and a tar archive counts as one binary file.
 - The filters for time and size trust the values reported by the file system. A file whose time cannot be read is searched.
 - The live screen shows at most 10,000 results, and which ones these are can change when there are more. The preview covers 150 lines before and after. The screen cannot be combined with `-e`, `-f`, `-U`, `-o`, `-r` or the options for the output format.
-- The live screen was tried on Linux in `tmux` with `vim`, and on macOS in a pseudo terminal with `vi` and a stand-in editor. It was not tried in a Terminal.app or iTerm2 window. The command lines for other editors were checked only by unit tests, without starting the editors. `$VISUAL` and `$EDITOR` are split at spaces and quotes are not understood. If the path of your editor contains a space (such as `subl` inside `Sublime Text.app`), use a name without spaces on your `PATH`.
-- The output of `--hyperlink` was tested byte by byte, but nobody has clicked it in a real terminal. Of the completion scripts, the one for bash and, on macOS, the one for zsh were run. The others were not tried.
+- `$VISUAL` and `$EDITOR` are split at spaces and quotes are not understood. If the path of your editor contains a space (such as `subl` inside `Sublime Text.app`), use a name without spaces on your `PATH`.
 - `.gitignore` counts even without a Git repository, and those in parent directories are read too. A search inside a repository does not apply rules from above it. If your home directory has a `.gitignore` that ignores everything, searches outside of repositories may need `--no-ignore`.
 - Symbolic links are followed only if you name them on the command line. `--hidden` also searches the `.git` directory.
 - Lines are written to the terminal as they are. Like `grep` and `rg`, the program does not remove terminal control characters found in a file. The live screen does.

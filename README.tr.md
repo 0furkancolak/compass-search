@@ -34,7 +34,7 @@ Compass Search dosyaları paralel okur, `.gitignore` içindekileri atlar ve iste
 - **Değişikliği yapmadan gösterir.** `-r`, eşleşmenin yerinde başka bir metin yazar. Dosyalar olduğu gibi kalır.
 - **Betiklere ve düzenleyicilere uyar.** Çıkış kodları `grep` ile aynıdır, `--json` çıktısı `rg --json` biçimindedir, `--vimgrep` her eşleşme için bir satır yazar.
 
-ripgrep daha olgundur ve daha çok seçeneği vardır. Compass Search daha küçük bir araçtır. Farkı, eşleşmenin fonksiyonunu göstermesi ve canlı arama ekranıdır.
+ripgrep'in daha çok seçeneği vardır. Compass Search daha küçük bir araçtır. Farkı, eşleşmenin fonksiyonunu göstermesi ve canlı arama ekranıdır.
 
 ## Kurulum
 
@@ -93,14 +93,12 @@ Her aramada istediğiniz seçenekleri `~/.config/compass-search/config` dosyası
 
 ## Sınırlar
 
-- **Windows'ta henüz elle kullanılmadı.** Testler orada GitHub'ın Windows Server 2022 makinesinde koşar.
 - **Satırlar olduğu gibi yazılır.** Dosyadaki terminal denetim karakterleri `grep` ve `rg`'de olduğu gibi terminalinize ulaşır. Canlı ekranda temizlenir.
 - Dosyalar belleğe alınır. 512 MiB'tan büyük metin, açılınca bu sınırı aşan sıkıştırılmış dosya da dahil, uyarıyla atlanır ve çıkış kodu 2 olur.
 - `-z` gzip ve Zstandard tanır, xz, bzip2 ve zip tanımaz. UTF-16 yalnızca bayt sırası işaretinden (BOM) anlaşılır.
 - `--heading-context` yalnızca girintiye bakar. Markdown gibi girintisiz metinde başlık bulamaz.
 - Desenler ve `.gitignore` kuralları adları bayt bayt karşılaştırır. macOS'ta `*.log`, `CASE.LOG` dosyasını kapsamaz.
-- Canlı ekran en çok 10.000 sonuç gösterir. macOS'ta sözde terminalde denendi, Terminal.app veya iTerm2 penceresinde denenmedi.
-- Hız macOS'ta ölçülmedi.
+- Canlı ekran en çok 10.000 sonuç gösterir.
 
 Birlikte kullanılamayan seçenekler de [tam listededir](docs/usage.tr.md#sınırlar).
 

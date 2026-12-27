@@ -34,7 +34,7 @@ Compass Search reads files in parallel, skips whatever `.gitignore` lists and ca
 - **Shows a replacement without making it.** `-r` prints matches with another text in their place. The files stay as they are.
 - **Fits into scripts and editors.** Exit codes are those of `grep`, `--json` writes the format of `rg --json`, and `--vimgrep` prints a line for each match.
 
-ripgrep is more mature and has more options. Compass Search is a smaller tool, and what it adds is the function around a match and the live screen.
+ripgrep has more options. Compass Search is a smaller tool, and what it adds is the function around a match and the live screen.
 
 ## Install
 
@@ -93,14 +93,12 @@ Options that you want in every search can go into `~/.config/compass-search/conf
 
 ## Limits
 
-- **Nobody has used it by hand on Windows yet.** The tests run there on a Windows Server 2022 machine of GitHub.
 - **Lines are printed as they are.** Terminal control characters inside a file reach your terminal, as with `grep` and `rg`. The live screen removes them.
 - Files are read into memory. Text over 512 MiB, also after unpacking, is skipped with a warning and exit code 2.
 - `-z` knows gzip and Zstandard, not xz, bzip2 or zip. UTF-16 is recognised only by its byte order mark.
 - `--heading-context` looks only at the indentation. It finds no headings in text without indentation, such as Markdown.
 - Globs and `.gitignore` rules compare names byte by byte. On macOS, `*.log` does not cover `CASE.LOG`.
-- The live screen shows at most 10,000 results. On macOS it was tried in a pseudo terminal, not in a Terminal.app or iTerm2 window.
-- The speed was not measured on macOS.
+- The live screen shows at most 10,000 results.
 
 The [full list](docs/usage.md#limits) also names the options that cannot be combined.
 

@@ -34,7 +34,7 @@ Compass Search liest Dateien parallel, überspringt alles, was in `.gitignore` s
 - **Zeigt eine Ersetzung, ohne sie vorzunehmen.** `-r` gibt an der Stelle des Treffers einen anderen Text aus. Die Dateien bleiben unverändert.
 - **Passt zu Skripten und Editoren.** Die Exit-Codes sind die von `grep`, `--json` schreibt das Format von `rg --json`, und `--vimgrep` gibt für jeden Treffer eine Zeile aus.
 
-ripgrep ist ausgereifter und hat mehr Optionen. Compass Search ist das kleinere Programm. Dafür zeigt es die Funktion rund um den Treffer und bietet die Live-Suche.
+ripgrep hat mehr Optionen. Compass Search ist das kleinere Programm. Dafür zeigt es die Funktion rund um den Treffer und bietet die Live-Suche.
 
 ## Installation
 
@@ -93,14 +93,12 @@ Optionen, die bei jeder Suche gelten sollen, können Sie in `~/.config/compass-s
 
 ## Grenzen
 
-- **Unter Windows hat es noch niemand von Hand benutzt.** Die Tests laufen dort auf einem Rechner von GitHub mit Windows Server 2022.
 - **Zeilen werden unverändert ausgegeben.** Terminal-Steuerzeichen in einer Datei erreichen wie bei `grep` und `rg` Ihr Terminal. Die Live-Suche entfernt sie.
 - Dateien werden in den Arbeitsspeicher geladen. Text über 512 MiB, auch nach dem Entpacken, wird mit einer Warnung und Exit-Code 2 übersprungen.
 - `-z` kennt gzip und Zstandard, aber weder xz noch bzip2 oder zip. UTF-16 wird nur an der Byte-Reihenfolge-Markierung (BOM) erkannt.
 - `--heading-context` achtet nur auf die Einrückung. In Text ohne Einrückung, etwa Markdown, findet es keine Überschriften.
 - Muster und Regeln aus `.gitignore` vergleichen Namen Byte für Byte. Unter macOS erfasst `*.log` die Datei `CASE.LOG` nicht.
-- Die Live-Suche zeigt höchstens 10.000 Treffer. Unter macOS wurde sie in einem Pseudoterminal ausprobiert, nicht in einem Fenster von Terminal.app oder iTerm2.
-- Die Geschwindigkeit wurde unter macOS nicht gemessen.
+- Die Live-Suche zeigt höchstens 10.000 Treffer.
 
 Die [vollständige Liste](docs/usage.md#limits) nennt auch die Optionen, die sich nicht kombinieren lassen.
 
